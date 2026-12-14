@@ -21,6 +21,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402  (must come a
 
 from tvnook.browser import Browser, default_data_dir  # noqa: E402
 from tvnook.config import DEFAULT_PATH, load_config  # noqa: E402
+from tvnook.icons import IconStore  # noqa: E402
 from tvnook.launcher_model import (  # noqa: E402
     HINT,
     PALETTE,
@@ -29,7 +30,7 @@ from tvnook.launcher_model import (  # noqa: E402
     load_tiles,
     tile_look,
 )
-from tvnook.paths import TILES_FILE  # noqa: E402
+from tvnook.paths import BUNDLED_ICONS_DIR, ICONS_DIR, TILES_FILE  # noqa: E402
 from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
@@ -46,16 +47,31 @@ window { background: #10151b; color: #f2f2f2; }
 """ + "\n".join(f".c-{color[1:]} {{ background: {color}; }}" for color in PALETTE)
 
 
-def _make_cell(tile):
-    """One grid cell: a coloured square with the first letter, the name underneath."""
+def _icon_picture(icon_path):
+    """The Tile's stored icon as a 200x200 picture, or None if the file cannot be drawn."""
+    try:
+        picture = Gtk.Picture.new_for_paintable(Gdk.Texture.new_from_filename(str(icon_path)))
+    except GLib.Error:  # a damaged file: fall back to the letter square
+        return None
+    picture.set_size_request(200, 200)
+    picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+    return picture
+
+
+def _make_cell(tile, icon_path=None):
+    """One grid cell: the Tile's icon (or a coloured letter square), the name underneath."""
     look = tile_look(tile)
-    letter = Gtk.Label(label=look.letter)
-    letter.add_css_class("letter")
     square = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
     square.add_css_class("square")
-    square.add_css_class("c-" + look.color[1:])
-    square.append(letter)
-    letter.set_hexpand(True)
+    picture = _icon_picture(icon_path) if icon_path else None
+    if picture:
+        square.append(picture)
+    else:
+        letter = Gtk.Label(label=look.letter)
+        letter.add_css_class("letter")
+        square.add_css_class("c-" + look.color[1:])
+        square.append(letter)
+        letter.set_hexpand(True)
     name = Gtk.Label(label=tile["name"], max_width_chars=16, ellipsize=Pango.EllipsizeMode.END)
     name.add_css_class("name")
     cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, focusable=True)
@@ -66,7 +82,7 @@ def _make_cell(tile):
 
 
 class LauncherWindow(Gtk.ApplicationWindow):
-    def __init__(self, app, model, error=""):
+    def __init__(self, app, model, error="", icons=None):
         super().__init__(application=app)
         self.model = model
         self.set_decorated(False)
@@ -74,7 +90,7 @@ class LauncherWindow(Gtk.ApplicationWindow):
         self.cells = []
         grid = Gtk.Grid(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         for index, tile in enumerate(model.tiles):
-            cell = _make_cell(tile)
+            cell = _make_cell(tile, icons.path_for(tile) if icons else None)
             click = Gtk.GestureClick()
             click.connect("released", self._on_click, index)
             cell.add_controller(click)
@@ -158,10 +174,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="TV Nook Launcher")
     parser.add_argument("--config", default=str(DEFAULT_PATH), help="config file to read")
     parser.add_argument("--tiles", help=f"Tiles file (default: {TILES_FILE})")
+    parser.add_argument("--icons-dir", help=f"stored Tile icons (default: {ICONS_DIR})")
+    parser.add_argument(
+        "--bundled-icons", help=f"the Presets' icons (default: {BUNDLED_ICONS_DIR}; data/icons)"
+    )
     args = parser.parse_args(argv)
 
     config = load_config(args.config)
-    store = TilesStore(args.tiles or TILES_FILE)
+    icons = IconStore(args.icons_dir or ICONS_DIR, args.bundled_icons or BUNDLED_ICONS_DIR)
+    store = TilesStore(args.tiles or TILES_FILE, icons=icons)
     error = ""
     try:
         tiles = load_tiles(store)
@@ -172,7 +193,7 @@ def main(argv=None):
     def on_activate(app):
         _load_css()
         model = LauncherModel(tiles, browser, columns=columns_for_width(_screen_width()))
-        LauncherWindow(app, model, error).present()
+        LauncherWindow(app, model, error, icons).present()
 
     # Sway sees the Launcher by its app_id, which must be LAUNCHER_APP_ID. GTK refuses an
     # application id without a dot, so set the program name (what GTK uses for the Wayland
