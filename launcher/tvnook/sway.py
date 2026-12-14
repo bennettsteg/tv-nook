@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 from tvnook import runner
 from tvnook.paths import TILES_FILE
 from tvnook.tiles import TilesError, TilesStore
+from tvnook.widevine import WIDEVINE_SETTINGS_URL
 
 # The Launcher's Sway app_id. The Launcher (GTK4) must set the same application id.
 LAUNCHER_APP_ID = "tv-nook-launcher"
@@ -85,7 +86,9 @@ class Sway:
         App exists at a time. Returns the windows that were closed.
         """
         windows = self.windows()
-        hosts = {hostname_of(tile["url"]) for tile in tiles} - {""}
+        # The Browser setup window (brave://settings/..., see widevine.py) counts as an App too.
+        hosts = {hostname_of(tile["url"]) for tile in tiles} | {hostname_of(WIDEVINE_SETTINGS_URL)}
+        hosts -= {""}
         apps = [w for w in windows if is_app_window(w, hosts)]
         keep = min(apps, key=lambda w: w.id) if apps else None
         extras = [w for w in windows if w.app_id not in KEPT_APP_IDS and w != keep]

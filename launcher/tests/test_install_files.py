@@ -4,6 +4,7 @@ We cannot run sudo or visudo on plain Windows, so these read the shipped files a
 check the promises the ticket makes about them.
 """
 
+import re
 from pathlib import Path
 
 from tvnook.paths import HELPER_FILE
@@ -29,6 +30,26 @@ def test_the_sudoers_rule_pins_the_helper_to_no_arguments():
     (rule,) = sudoers_rules()
 
     assert rule.endswith(' ""')
+
+
+def polkit_rule_code():
+    """The polkit rule with its // comments removed, so only what polkit runs is left."""
+    text = (REPO / "data" / "polkit" / "50-tv-nook.rules").read_text(encoding="utf-8")
+    return "\n".join(line.split("//")[0] for line in text.splitlines())
+
+
+def test_the_polkit_rule_allows_exactly_reboot_and_poweroff():
+    actions = set(re.findall(r"""["'](org\.[A-Za-z0-9_.-]+)["']""", polkit_rule_code()))
+
+    assert actions == {"org.freedesktop.login1.reboot", "org.freedesktop.login1.power-off"}
+
+
+def test_the_polkit_rule_only_applies_to_the_tv_user_and_only_ever_says_yes():
+    code = polkit_rule_code()
+
+    assert re.findall(r"""subject\.user\s*==\s*["']([^"']+)["']""", code) == ["tv"]
+    assert re.findall(r"polkit\.Result\.\w+", code) == ["polkit.Result.YES"]
+    assert code.count("addRule") == 1
 
 
 def test_the_helper_script_runs_python_in_isolated_mode():

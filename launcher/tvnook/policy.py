@@ -20,8 +20,8 @@ Pure logic: no files, no root, so it runs on Windows too.
 #   brave://policy after adding a Tile while an App is open.
 # TODO(hardware): Does URLBlocklist ["*"] also block brave://settings and
 #   brave://components even though they are in URLAllowlist (the base Policy lists
-#   them for Widevine setup)? And is there a policy or preference that enables
-#   Widevine directly, so no settings page is needed?
+#   them for Widevine setup)? (Whether a policy can enable Widevine directly is a
+#   separate question; it lives in widevine.py with the other Browser setup ones.)
 
 from tvnook.tiles import allowlist_for
 

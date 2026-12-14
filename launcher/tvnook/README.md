@@ -32,7 +32,11 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `launcher_dialogs.py` | The GTK 4 widgets that draw those dialogs over the Launcher window. Thin; not automatically tested (see `docs/checklist-phase-4-tiles.md`). |
 | `launcher.py` | The Launcher window itself (GTK 4). Thin: draws what the model says and forwards keys, clicks and pointer movement to it. Not automatically tested; see `docs/checklist-phase-3-launcher.md`. |
 | `sound.py` | Sound: lists the sound outputs from the read-only `pw-dump` JSON (parsed defensively: anything missing or odd is skipped, never raised) and uses `wpctl` for the default output, volume (5% steps, capped at 100%) and mute, all through the injected runner. Raises `SoundError` with a message for the viewer. |
-| `settings_model.py` | The Settings pages' logic with no GTK: a menu (Sound, Back) and the Sound page (Volume, Mute, one row per output, Back); what each key, click and hover does; the message line. Fully tested. |
+| `wifi.py` | Wifi: lists Wi-Fi networks and connects to one with `nmcli` (terse output parsed, one entry per network name, the connected one first). Holds the documented limitation that the password is a command line argument. Raises `WifiError`, whose message never contains the password. |
+| `power.py` | Power: `systemctl reboot` and `systemctl poweroff` (no sudo; the polkit rule in `data/polkit/` allows exactly these). Raises `PowerError`. |
+| `container.py` | `in_container(run)`: `systemd-detect-virt --container`. Only a clean "none" means bare metal; any other answer counts as a container. |
+| `widevine.py` | The Browser setup page address (`brave://settings/extensions`) and the three open Widevine questions, one TODO each, in this one place. |
+| `settings_model.py` | The Settings pages' logic with no GTK: a menu (Sound, Wi-Fi, Power, Browser setup, Back; each of the last three only when its helper is given), the Sound, Wi-Fi (with password prompt) and Power (with "Are you sure?") pages; what each key, click and hover does; the message line. `make_settings()` builds the model for this machine and hides Wi-Fi in a container. Fully tested. |
 | `settings_view.py` | The GTK 4 widgets for Settings: the top bar's Settings button and the page view. Thin; hand-checked with `docs/checklist-settings-sound.md`. |
 
 ## Settings and Sound
@@ -50,6 +54,36 @@ so it shows what the system really has, also when a command failed. The default 
 without it no output is marked. Volume is changed only on the default output
 (`@DEFAULT_AUDIO_SINK@`); choosing an output uses its PipeWire node id, checked to be a plain integer.
 Volume has no touchpad control yet (Left and Right on the Volume row, for the remote).
+
+### Wi-Fi, Power and Browser setup
+
+**Wi-Fi** (`wifi.py`, bare metal only). `make_settings()` asks `systemd-detect-virt --container` once
+at start-up and gives the model no `Wifi` in a container (or when the answer is unclear), so the menu
+has no Wi-Fi row there. The page lists `nmcli --terse --fields IN-USE,SSID,SECURITY,SIGNAL device wifi
+list`: one row per network name (the strongest access point wins, hidden networks are skipped), the
+connected one first. Enter on an open network connects at once; on a secured one it opens a password
+prompt. While the prompt is open `typing` is true: the GTK view shows a password field that gets every
+key except Escape, and hands the text to `submit_password()` on Enter. A wrong password keeps the prompt
+open with nmcli's reason (never the password). "Refresh" asks `nmcli device wifi rescan` first.
+
+The password is passed as a list argument (`nmcli ... connect <ssid> password <password>`), never
+through a shell, so it cannot be read as a command. The limitation: for the second or two the command
+runs, it is visible in the process list to any user on the machine. `nmcli --ask` would avoid that
+but needs a terminal. NetworkManager stores the password itself (root-only file); TV Nook never writes
+it down. The connect call blocks the window for up to about a minute (nmcli waits at most 45 seconds).
+
+**Power** (`power.py`). Reboot and Power off each open an "Are you sure?" page with "No, go back" as the
+highlighted row, so a stray Enter does nothing; only "Yes, ..." runs `systemctl reboot` or
+`systemctl poweroff`. The `tv` user may do that through the polkit rule in `data/polkit/` (installed as
+`/etc/polkit-1/rules.d/50-tv-nook.rules`), which allows exactly `org.freedesktop.login1.reboot` and
+`org.freedesktop.login1.power-off`. The `-multiple-sessions` and `-ignore-inhibit` variants are
+deliberately not allowed: if another user is logged in, or a program blocks shutdown, systemctl is
+refused and the page shows its message.
+
+**Browser setup** (`widevine.py`, `Browser.launch_setup()`). The button opens
+`brave://settings/extensions`, where the Widevine switch is, as the App in its own Profile `_setup`
+(a name no Tile id can have). Like any App it closes with Home, and the one-App rule in `sway.py`
+lets it live because `brave://settings` is treated as one more allowed host.
 
 ## The Tiles-to-Policy path (ADR-0003)
 
