@@ -28,8 +28,8 @@ fixed paths are only used on the real machine.
 4. Linux only: `visudo -c -f data/sudoers/tv-nook` says the file is fine.
 5. Linux only: in a scratch folder, `ln -s` the Tiles file somewhere else and run step 3's helper
    call: it must fail with "symlink" and write no Policy.
-6. Check the open questions are in one place: `grep -n "TODO(hardware)" launcher/tvnook/policy.py`
-   shows two hits (Brave pickup speed; settings pages and Widevine).
+6. Check the open questions are in one place: `grep -n "TODO(" launcher/tvnook/policy.py`
+   shows two hits (`policy reload`: Brave pickup speed; `brave:// blocked`: settings pages and Widevine).
 7. On the real LXC, after the packaging phase installs the files: as `tv`, run
    `sudo -n /usr/lib/tv-nook/tv-nook-policy-helper` (works, no password) and
    `sudo -n /usr/lib/tv-nook/tv-nook-policy-helper x` (refused) and `sudo -n id` (refused).

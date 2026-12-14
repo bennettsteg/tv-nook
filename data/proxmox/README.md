@@ -52,7 +52,12 @@ yours to remove.
   them with `getent`).
 * **The remote** is read through the shared `/dev/input` folder. Group ids inside an unprivileged
   container are the host's id minus 100000 (Proxmox's default mapping), so the udev rule gives the
-  remote's event files to the host group `100000 + <container input gid>`.
+  remote's event files to the host group `100000 + <container input gid>`. With a custom idmap run
+  `tv-nook-setup-hardware --proxmox --host-id-offset N` to use another offset.
+* **What is detected and what is not.** Group ids (from `getent`), the sound card and device (from
+  `--card` / `--device` or the config) and the remote's ids are filled in. The device node names
+  `/dev/dri/card0` and `/dev/dri/renderD128` stay as typical values, a deliberate decision: they
+  are names on the host, which the container cannot see, so check them with `ls /dev/dri` there.
 * **`/run/udev`.** The container does not run udev, but Sway's input library reads udev's database
   to learn which input device is a keyboard. The host shares `/run/udev` read-only at a spare
   place (`mnt/host-udev`), and the setup command bind-mounts it onto `/run/udev` from `/etc/fstab`

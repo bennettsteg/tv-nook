@@ -91,6 +91,7 @@ owner runs it (`sudo tv-nook-setup-hardware`); the Proxmox host side it cannot d
 | `tv-nook-setup-hardware --proxmox` | Prints the host's container lines and udev rule with the **detected** group ids (`getent group`), card, device and remote ids filled in. Changes nothing, needs no root. |
 | `--card N`, `--device N` | Override `TV_HDMI_CARD` / `TV_HDMI_DEVICE` from `tv-nook.conf` (options beat the file, the file beats the built-in `0` and `3`). |
 | `--volume PERCENT`, `--udev-source DIR` | The level for Master/PCM (default 100), and where the host shares `/run/udev` (default `/mnt/host-udev`). |
+| `--host-id-offset N` | With `--proxmox`: the host id that is the container's id 0 (default 100000, Proxmox's default mapping), for a custom idmap. |
 
 Applying does three things:
 

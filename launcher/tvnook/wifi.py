@@ -20,6 +20,7 @@ reuse for anything important on a shared machine.
 from typing import NamedTuple
 
 from tvnook import runner
+from tvnook.runner import describe_failure
 
 FIELDS = "IN-USE,SSID,SECURITY,SIGNAL"
 LIST = ["nmcli", "--terse", "--fields", FIELDS, "device", "wifi", "list"]
@@ -57,7 +58,7 @@ class Wifi:
             self._run(RESCAN, timeout=15)
         result = self._run(LIST, timeout=15)
         if result.returncode != 0:
-            raise WifiError(_problem("Cannot list the Wi-Fi networks", result))
+            raise WifiError(describe_failure("Cannot list the Wi-Fi networks", result))
         best = {}
         for line in result.stdout.splitlines():
             network = _parse_line(line)
@@ -79,13 +80,8 @@ class Wifi:
             command += ["password", password]
         result = self._run(command, timeout=CONNECT_TIMEOUT)
         if result.returncode != 0:
-            message = _problem("Cannot connect", result)
+            message = describe_failure("Cannot connect", result)
             raise WifiError(message.replace(password, "***") if password else message)
-
-
-def _problem(what, result):
-    detail = (result.stderr or "").strip().splitlines()
-    return f"{what}: {detail[0]}" if detail else what
 
 
 def _split_terse(line):

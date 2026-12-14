@@ -24,7 +24,9 @@ steps need the polkit rule installed (step 13) and the Browser setup steps need 
 8. Try a wrong password: nmcli's reason is shown, the prompt stays open, and the wrong password is
    **not** in the message. Escape returns to the list with the highlight on that network.
 9. Enter on an open network connects at once (try a guest network); Enter on the connected network
-   does nothing.
+   does nothing. While it connects the message line shows "Connecting to ..." and the window stays
+   alive (the pointer still moves, nothing is selected by it); keys and clicks are ignored until the
+   result appears.
 10. "Refresh" lists again (a new network appears within a few scans); pressing it twice quickly does
     not crash, even if nmcli refuses the second scan.
 11. With Wi-Fi switched off (`nmcli radio wifi off`): the page shows a message and Back still works.
@@ -44,9 +46,9 @@ steps need the polkit rule installed (step 13) and the Browser setup steps need 
 16. Power off the same way: confirmation first, then the machine switches off.
 17. Confirm the rule is narrow: as `tv` from another shell, `systemctl suspend` and
     `systemctl hibernate` still ask for authentication or are refused (they must not succeed silently).
-18. With a second user logged in (or `systemd-inhibit --what=shutdown sleep 600` running), Reboot is
-    refused and Settings shows systemctl's message instead of rebooting. Decide whether the
-    `-multiple-sessions` or `-ignore-inhibit` actions need adding (see `data/polkit/README.md`).
+18. With a second user logged in (an SSH session) and then with `systemd-inhibit --what=shutdown sleep 600`
+    running, Reboot still works (the rule also allows the `-multiple-sessions` and `-ignore-inhibit`
+    actions, see `data/polkit/README.md`). `systemctl suspend` is still refused.
 
 ## Browser setup
 
@@ -69,4 +71,4 @@ Each is one TODO in `launcher/tvnook/widevine.py`; write the answer there when f
 - Can a policy or preference switch Widevine on directly, so the button is not needed?
 
 Also unverified: the `nmcli --wait 45` connect timeout feels right on a slow network; and the Wi-Fi
-page blocks the window while it connects (a spinner is not shown).
+page shows "Connecting to ..." and ignores keys while it connects (a spinner is not shown).

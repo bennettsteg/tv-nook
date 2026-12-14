@@ -7,7 +7,7 @@
 #   sudo tv-nook-setup-hardware                     apply (safe to repeat)
 #   sudo tv-nook-setup-hardware --undo              take back what it changed
 #   tv-nook-setup-hardware --proxmox                print the Proxmox host lines (changes nothing)
-#   options: --card N --device N --volume PERCENT --udev-source DIR
+#   options: --card N --device N --volume PERCENT --udev-source DIR --host-id-offset N
 #
 # What applying does, in order:
 #   1. container only: adds one marked block to /etc/fstab that bind-mounts the host's udev
@@ -54,7 +54,8 @@ udev_source="/mnt/host-udev"
 mode="apply"
 # The ALSA controls that are unmuted. Volume is set only on the ones that have one.
 CONTROLS_PATTERN='^(IEC958|Master|PCM)$'
-# Proxmox maps a container's gid N to the host's N plus this (the Proxmox default).
+# Proxmox maps a container's gid N to the host's N plus this (the Proxmox default);
+# --host-id-offset changes it for a custom idmap.
 HOST_ID_OFFSET=100000
 
 fstab_begin="# BEGIN tv-nook hardware setup (written by tv-nook-setup-hardware; --undo removes it)"
@@ -100,6 +101,8 @@ options:
   --volume PERCENT    level for the card's Master/PCM controls, 0 to 100 (default 100)
   --udev-source DIR   where the Proxmox host shares its udev folder in this container
                       (default /mnt/host-udev)
+  --host-id-offset N  with --proxmox: the host id that is the container's id 0 (default 100000,
+                      Proxmox's default mapping)
   -h, --help          this text
 
 Card and device numbers come from `aplay -l`.
@@ -137,6 +140,10 @@ while [ "$#" -gt 0 ]; do
             udev_source="${2:?--udev-source needs a folder}"
             shift 2
             ;;
+        --host-id-offset)
+            HOST_ID_OFFSET="${2:?--host-id-offset needs a number}"
+            shift 2
+            ;;
         -h | --help)
             usage
             exit 0
@@ -167,6 +174,7 @@ fi
 [[ "${TV_REMOTE_VENDOR_ID}" =~ ^([0-9a-fA-F]{4})?$ ]] || die "TV_REMOTE_VENDOR_ID in ${conf} must be empty or four hex digits"
 [[ "${TV_REMOTE_PRODUCT_ID}" =~ ^([0-9a-fA-F]{4})?$ ]] || die "TV_REMOTE_PRODUCT_ID in ${conf} must be empty or four hex digits"
 [[ "${volume}" =~ ^([0-9]|[1-9][0-9]|100)$ ]] || die "--volume must be a whole number from 0 to 100"
+[[ "${HOST_ID_OFFSET}" =~ ^[0-9]{1,9}$ ]] || die "--host-id-offset must be a whole number like 100000"
 if ! [[ "${udev_source}" =~ ^/[A-Za-z0-9._/-]+$ ]] || [[ "${udev_source}" == *..* ]] ||
     [ "${udev_source}" = "/run/udev" ]; then
     die "--udev-source must be an absolute folder (letters, digits and . _ / - only), not /run/udev"

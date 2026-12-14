@@ -14,6 +14,7 @@ import re
 from typing import NamedTuple
 
 from tvnook import runner
+from tvnook.runner import describe_failure
 
 PW_DUMP = ["pw-dump"]
 # wpctl's name for "whichever output is the default one right now".
@@ -52,7 +53,7 @@ class Sound:
         """
         result = self._run(PW_DUMP, timeout=10)
         if result.returncode != 0:
-            raise SoundError(_problem("Cannot read the sound outputs", result))
+            raise SoundError(describe_failure("Cannot read the sound outputs", result))
         try:
             objects = json.loads(result.stdout)
         except ValueError:
@@ -95,13 +96,8 @@ class Sound:
     def _wpctl(self, what, *args):
         result = self._run(["wpctl", *args], timeout=10)
         if result.returncode != 0:
-            raise SoundError(_problem(what, result))
+            raise SoundError(describe_failure(what, result))
         return result
-
-
-def _problem(what, result):
-    detail = (result.stderr or "").strip().splitlines()
-    return f"{what}: {detail[0]}" if detail else what
 
 
 def _dict(value):

@@ -1,11 +1,11 @@
 # TV Nook
 
-A self-hosted, browser-only alternative to smart-TV platforms. The machine boots into a home screen of Tiles; each Tile opens a website fullscreen as an App.
+A self-hosted, browser-only alternative to smart-TV platforms. The machine boots into the Launcher, a grid of Tiles; each Tile opens a website fullscreen as an App.
 
 ## Language
 
 **Tile**:
-A saved entry on the home screen: a name, a URL, an icon and optional Extra allowed domains. Has a permanent Tile id.
+A saved entry in the Launcher: a name, a URL, an icon and optional Extra allowed domains. Has a permanent Tile id.
 _Avoid_: Site, shortcut, app, bookmark
 
 **Tile id**:

@@ -8,6 +8,7 @@ testing lives here, so it runs on plain Windows.
 import hashlib
 from typing import NamedTuple
 
+from tvnook.background import Background
 from tvnook.browser import BrowserError
 from tvnook.tile_editor import TileForm
 from tvnook.tiles import TilesError
@@ -17,6 +18,8 @@ HINT = "Arrow keys: move     Enter: open     Click: open"
 EDIT_HINT = HINT + "     Menu or F2: edit or remove"
 
 CELL_WIDTH = 320  # pixels one Tile cell takes, used to decide how many columns fit
+SAVING = "Saving the Tile..."  # shown while the worker saves it and looks for its icon
+
 MIN_COLUMNS = 2
 MAX_COLUMNS = 8
 
@@ -58,8 +61,10 @@ def columns_for_width(width):
 
 
 class LauncherModel:
-    def __init__(self, tiles, browser, columns=4, editor=None, settings=None):
+    def __init__(self, tiles, browser, columns=4, editor=None, settings=None, background=None):
         self.tiles = tiles
+        # Slow jobs (saving a Tile, a Wi-Fi connect) run here; the default runs them at once.
+        self.background = background or Background()
         self.browser = browser
         self.columns = columns
         self.editor = editor  # a TileEditor, or None when Tiles cannot be changed
@@ -98,10 +103,17 @@ class LauncherModel:
         asking = self.settings is not None and self.settings.typing
         return isinstance(self.dialog, TileForm) or asking
 
+    @property
+    def busy(self):
+        """True while a slow job runs in the background: all input is ignored until it ends."""
+        return self.background.busy or (self.settings is not None and self.settings.busy)
+
     # --- input -------------------------------------------------------------------
 
     def press(self, key):
         """A key was pressed. `key` is the GTK key name ("Left", "Return", ...)."""
+        if self.busy:
+            return
         self.message = ""
         if self.settings_open:
             self.settings.press(key)
@@ -136,21 +148,21 @@ class LauncherModel:
 
     def click(self, index):
         """A cell was clicked: select it and open it (a Tile's App, or the Add Tile dialog)."""
-        if self._grid_active() and self._valid(index):
+        if not self.busy and self._grid_active() and self._valid(index):
             self.selected = index
             self.settings_focused = False
             self._activate(index)
 
     def context(self, index):
         """A Tile was right-clicked: select it and show its Edit/Remove menu."""
-        if self._grid_active() and self._valid(index):
+        if not self.busy and self._grid_active() and self._valid(index):
             self.selected = index
             self.settings_focused = False
             self._open_menu(index)
 
     def hover(self, index):
         """The pointer moved over a cell: select it (does not open it)."""
-        if self._grid_active() and self._valid(index):
+        if not self.busy and self._grid_active() and self._valid(index):
             self.selected = index
             self.settings_focused = False
 
@@ -160,13 +172,13 @@ class LauncherModel:
 
     def click_settings(self):
         """The Settings button was clicked."""
-        if self.settings is not None:
+        if self.settings is not None and not self.busy:
             self.settings_focused = True
             self.settings.open()
 
     def hover_settings(self):
         """The pointer moved over the Settings button: highlight it (does not open it)."""
-        if self.settings is not None and not self.settings_open:
+        if self.settings is not None and not self.settings_open and not self.busy:
             self.settings_focused = True
 
     def _press_on_settings_button(self, key):
@@ -176,10 +188,24 @@ class LauncherModel:
             self.settings.open()
 
     def submit_form(self, name, url, allow):
-        """Save the open Add/Edit form. False means it stays open with an error on it."""
-        change = self.editor.submit(name, url, allow)
-        self._changed(change)
-        return change is not None
+        """Save the open Add/Edit form. False means it stays open with an error on it.
+
+        With a background worker the save runs there (it may wait for the icon): this returns
+        False at once, the message says "Saving...", input is ignored, and the outcome is
+        applied on the main loop when the worker is done.
+        """
+        if self.busy:
+            return False
+        saved = []
+
+        def finished(change):
+            self.message = ""
+            self._changed(change)
+            saved.append(change is not None)
+
+        self.message = SAVING
+        self.background.start(lambda: self.editor.submit(name, url, allow), finished)
+        return saved == [True]
 
     # --- helpers -----------------------------------------------------------------
 

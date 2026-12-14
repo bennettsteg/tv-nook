@@ -38,10 +38,16 @@ def polkit_rule_code():
     return "\n".join(line.split("//")[0] for line in text.splitlines())
 
 
-def test_the_polkit_rule_allows_exactly_reboot_and_poweroff():
+def test_the_polkit_rule_allows_exactly_reboot_and_poweroff_in_every_variant():
     actions = set(re.findall(r"""["'](org\.[A-Za-z0-9_.-]+)["']""", polkit_rule_code()))
 
-    assert actions == {"org.freedesktop.login1.reboot", "org.freedesktop.login1.power-off"}
+    # Every variant of the two actions: with another session open logind asks for the
+    # -multiple-sessions one, with a shutdown lock held for the -ignore-inhibit one.
+    assert actions == {
+        f"org.freedesktop.login1.{what}{variant}"
+        for what in ("reboot", "power-off")
+        for variant in ("", "-multiple-sessions", "-ignore-inhibit")
+    }
 
 
 def test_the_polkit_rule_only_applies_to_the_tv_user_and_only_ever_says_yes():

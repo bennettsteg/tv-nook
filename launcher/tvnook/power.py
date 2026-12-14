@@ -10,6 +10,7 @@ The "Are you sure?" step is the Settings page's job (settings_model.py), not thi
 """
 
 from tvnook import runner
+from tvnook.runner import describe_failure
 
 REBOOT = ["systemctl", "reboot"]
 POWEROFF = ["systemctl", "poweroff"]
@@ -32,5 +33,4 @@ class Power:
     def _systemctl(self, what, command):
         result = self._run(command, timeout=15)
         if result.returncode != 0:
-            detail = (result.stderr or "").strip().splitlines()
-            raise PowerError(f"{what}: {detail[0]}" if detail else what)
+            raise PowerError(describe_failure(what, result))

@@ -343,6 +343,8 @@ def test_a_user_missing_from_the_hardware_groups_is_reported(machine):
         ["--udev-source", "/mnt/../etc"],
         ["--udev-source", "relative/path"],
         ["--udev-source", "/run/udev"],
+        ["--host-id-offset", "-5"],
+        ["--host-id-offset", "1e5"],
         ["--surprise"],
     ],
 )
@@ -410,6 +412,13 @@ def test_other_group_ids_give_other_lines_so_none_are_hardcoded(machine):
 
     assert "card0,gid=6" in out and "renderD128,gid=7" in out and "controlC0,gid=5" in out
     assert 'GROUP="100008"' in out  # the host's id for the container's gid 8
+
+
+def test_the_host_id_offset_is_changeable_for_a_custom_idmap(machine):
+    out = machine.run("--proxmox", "--host-id-offset", "200000").stdout
+
+    assert 'GROUP="200106"' in out  # container input gid 106 + the offset
+    assert 'GROUP="100106"' not in out
 
 
 def test_proxmox_lines_follow_the_card_device_and_remote_ids(machine):

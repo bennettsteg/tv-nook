@@ -5,7 +5,7 @@ user owns them (they can edit or delete them); this file is never read again
 once the user has a Tiles file.
 """
 
-# TODO(hardware): the "allow" lists (Extra allowed domains) below only hold the
+# TODO(preset allow lists): the "allow" lists (Extra allowed domains) below only hold the
 # sign-in domains we are fairly sure about. Verify each one on the real machine
 # by signing in, and add whatever else the sign-in flow navigates to. This is
 # the one place this open question lives.
