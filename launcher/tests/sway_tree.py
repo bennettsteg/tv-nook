@@ -9,6 +9,7 @@ containers -> windows. Only the parts the code reads are filled in here.
 import json
 
 LAUNCHER = "tv-nook-launcher"
+DEBUG_TERMINAL = "tv-nook-debug"
 NETFLIX = "brave-www.netflix.com__-netflix"
 YOUTUBE = "brave-www.youtube.com__-youtube"
 POPUP = "brave-ads.example.net__-netflix"

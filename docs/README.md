@@ -9,5 +9,6 @@
 | `checklist-policy.md` | The short manual checklist for the Policy helper and Tile transactions. |
 | `checklist-sway-home-close.md` | The short manual checklist for Sway window control and the Home and Close commands. |
 | `checklist-settings-sound.md` | The short manual checklist for the Settings button and the Sound page (outputs, default, volume, mute, PipeWire not running). |
+| `checklist-sway-session.md` | The short manual checklist for the Sway session (fullscreen, cursor, wallpaper, hotkeys, respawn, shortcuts inhibitor, watcher, remote). |
 | `checklist-phase-4-tiles.md` | The short manual checklist for adding, editing and removing Tiles in the Launcher. |
 | `checklist-phase-3-launcher.md` | The short manual checklist for the Launcher grid (fullscreen, arrows, Enter, click, Escape, hint bar, first-run Presets). |
