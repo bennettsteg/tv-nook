@@ -8,9 +8,8 @@ done, step 21 may show a black screen, and that is not a packaging failure.
 
 ## Build and inspect
 
-1. `pytest`, `ruff check .` and `ruff format --check .` pass. `shellcheck launcher/scripts/tv-nook-respawn
-   packaging/tv-nook-install packaging/postinst packaging/prerm packaging/postrm packaging/build-deb.sh
-   packaging/test-package.sh` is clean.
+1. `pytest`, `ruff check .` and `ruff format --check .` pass. `packaging/check-shell.sh` (ShellCheck on every
+   shell script) is clean.
 2. `packaging/test-package.sh` prints `... passed, 0 failed` (also run inside `ubuntu:26.04` in Docker
    with `python3-tldextract` installed, so the real Policy builder runs instead of the stand-in).
 3. `packaging/build-deb.sh` prints `dist/tv-nook_<version>_all.deb`. `dpkg-deb -I` shows
