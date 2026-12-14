@@ -5,13 +5,14 @@ Seam: a config file in a temporary folder -> a Config. The shipped file in
 readers agree.
 """
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from tvnook.config import ConfigError, load_config
+from tvnook.config import _SETTINGS, ConfigError, load_config
 
 SHIPPED = Path(__file__).resolve().parent.parent.parent / "config" / "tv-nook.conf"
 
@@ -99,3 +100,19 @@ def test_the_shipped_file_reads_the_same_in_a_shell():
     ).stdout
 
     assert out == f"{config.user}|{config.tty}|{config.hdmi_card}|{config.hdmi_device}"
+
+
+def test_the_shell_scripts_check_every_setting_with_the_same_pattern_as_config_py():
+    # tv-nook-install and tv-nook-setup-hardware re-check the values they use in bash; this
+    # keeps those patterns and the ones in config.py from drifting apart.
+    packaging = SHIPPED.parent.parent / "packaging"
+    check = re.compile(r'\[\[ "\$\{(TV_[A-Z_]+)\}" =~ \^(.*)\$ \]\]')
+    seen = 0
+
+    for script in ("tv-nook-install", "tv-nook-setup-hardware"):
+        text = (packaging / script).read_text(encoding="utf-8")
+        for key, pattern in check.findall(text):
+            seen += 1
+            assert pattern == _SETTINGS[key][1].pattern, (script, key)
+
+    assert seen >= 6  # TV_USER and TV_TTY, then TV_USER and the four hardware settings

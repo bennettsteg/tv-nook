@@ -11,7 +11,9 @@ from a terminal inside the Sway session (the debug terminal key), with `PYTHONPA
    checklist). Run `swaymsg -t get_tree | grep -E '"(app_id|id)"'`.
 4. **Answer the TODO:** what is the App's `app_id`? Does it start with `brave-` followed by the
    Tile's hostname? If not, edit `is_app_window()` in `launcher/tvnook/sway.py` and its tests, and write
-   the real format in the TODO.
+   the real format in the TODO. Do the same for the Browser setup window (Settings > Browser setup):
+   its `app_id` must start with `brave-settings`, or the watcher closes it at once (the one-App rule
+   treats `brave://settings` as the host `settings`).
 5. With the App open, in a Python prompt run
    `from tvnook.sway import Sway; from tvnook.tiles import TilesStore; Sway().enforce_one_app(TilesStore("<tiles.json>").load())`:
    it returns `[]` and the App stays open. Open any other window (`foot`): the next call closes it.

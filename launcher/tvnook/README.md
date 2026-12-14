@@ -20,7 +20,7 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `apply.py` | `sudo_policy_step(run)`: the Policy step the Launcher hands to `TilesStore`; runs the helper through `sudo -n`. |
 | `config.py` | Reads the one configuration file (`config/tv-nook.conf`) into a `Config`: user, TTY, HDMI card and device, remote ids, extra Brave flags. |
 | `runner.py` | The subprocess boundary: `run(args)` is the only way any code starts an external command. |
-| `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. |
+| `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. It lives in this package, not in `launcher/tests/`, so tests import it as `tvnook.fake_runner`, the same way as every other module; the `.deb` leaves it out. |
 | `browser.py` | The Browser: builds the Brave launch command, checks for a stale browser, closes gracefully then force-kills. Holds the two open-question TODOs. |
 | `sway.py` | Sway: lists windows, closes a window, enforces "at most one App" and watches for new windows, all through `swaymsg` via the runner. `python3 -m tvnook.sway` runs the watcher in the session. Holds the window-identifier TODO. |
 | `remote.py` | The remote setup (`python3 -m tvnook.remote`): turns the vendor and product ids from the config file (hex) into Sway's decimal input identifier and enables the remote's inputs. |
@@ -85,7 +85,9 @@ Nothing else (suspend, hibernate) is allowed.
 
 **Browser setup** (`widevine.py`, `Browser.launch_setup()`). The button opens
 `brave://settings/extensions`, where the Widevine switch is, as the App in its own Profile `_setup`
-(a name no Tile id can have). Like any App it closes with Home, and the one-App rule in `sway.py`
+(a name no Tile id can have; the **Setup Profile** of the glossary, the one Profile that belongs
+to no Tile, because Widevine is stored once for the shared data directory, ADR-0002). Like any App
+it closes with Home, and the one-App rule in `sway.py`
 lets it live because `brave://settings` is treated as one more allowed host.
 
 ## The Tiles-to-Policy path (ADR-0003)
@@ -217,6 +219,13 @@ section is switched on (`include_psl_private_domains=True`). So it never touches
 the disk at runtime; the list is as fresh as the installed package, and updating the list means
 updating `python3-tldextract`.
 
+**Version bound: `>= 5`, on purpose.** `domains.py` asks for `top_domain_under_public_suffix`, which
+only exists from tldextract 5.3.0 (April 2025, checked against its changelog and the installed
+5.4.0); every 5.x has the same answer under the older name `registered_domain` (deprecated in
+5.3, same behaviour). So `domains.py` tries the new name and falls back to the old one, which keeps
+`python3-tldextract (>= 5)` in `pyproject.toml` and `packaging/control` true on an Ubuntu that ships
+an older 5.x. A test removes the new property and checks `bbc.co.uk` and `foo.github.io` still work.
+
 **Alternatives we rejected.** `publicsuffix2` is also packaged in Debian but its last release
 (2019) carries a seven-year-old list. Debian's data-only `publicsuffix` package is fresh, but
 Windows has no equivalent file, so the tests could not run there, and we would have to write and
@@ -258,7 +267,9 @@ answer succeed with empty output.
   `BrowserError`, and `launch()` does not start a new App.
 * If `ps` itself fails the Browser raises rather than guess whether Brave is running.
 
-The shared data directory is `/home/<user>/.config/tv-nook/browser` (`default_data_dir(config)`);
+The shared data directory is `<home of the user>/.config/tv-nook/browser` (`default_data_dir(config)`;
+the home comes from the system's user database, as `tv-nook-setup-hardware` reads it with `getent`,
+and is `/home/<user>` only where the system does not know the user, such as in the tests on Windows);
 that is what the Launcher passes to `TilesStore` as `browser_data_dir`. The fixed Tiles file path
 is in `paths.py` (see the Tiles-to-Policy section above).
 
@@ -317,7 +328,11 @@ terminal like any other non-Launcher window.
 **The remote** (`python3 -m tvnook.remote`, `remote.py`): Sway's config cannot read `tv-nook.conf`
 and names inputs `<vendor>:<product>:<name>` with decimal ids, so this converts the hex ids, lists
 Sway's inputs and runs `swaymsg input <id> events enabled` for each match. No ids in the config
-means it does nothing; a remote that is not plugged in is a message, not an error.
+means it does nothing; a remote that is not plugged in is a message, not an error. Not asked for as a
+program of its own by any ticket; kept on purpose as the one place that reads the remote's ids from
+`tv-nook.conf` for the session (Sway cannot), and where a later per-device setting goes. It only
+enables inputs, so it can be removed together with its `exec_always` line in `sway.conf` without
+affecting anything else.
 
 Home and Close print a message on stderr and exit 1 on a Sway, Browser or config error, and exit 0
 otherwise. The key bindings are in `config/sway.conf` (see `config/README.md`).

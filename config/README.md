@@ -47,7 +47,8 @@ Read top to bottom: windows and cursor, the shortcuts inhibitor, the hotkeys, th
 starts with the session, and the open questions.
 
 * **Fullscreen.** Two `for_window` rules (one for Wayland `app_id`, one for X11 `class`) make every
-  window fullscreen, so there are no borders or bars.
+  window fullscreen, so there are no borders or bars. This includes the debug terminal, on purpose:
+  it covers the screen like everything else, and Home closes it.
 * **Cursor.** `seat * hide_cursor 3000` hides the pointer after 3 seconds of no movement.
 * **Shortcuts inhibitor.** `seat * shortcuts_inhibitor disable` stops a web page from asking Sway
   to hand it every key, so the hotkeys below work whatever has focus.
@@ -78,5 +79,5 @@ starts with the session, and the open questions.
 
 Two things only the real hardware can answer. Each is one `TODO(...)` at the bottom of
 `sway.conf` and nowhere else: `TODO(shortcut inhibition)` (does disabling the inhibitor keep Home
-working in a Brave app window) and `TODO(remote keycodes)` (what the Rii X8 sends for its extra
+working in a Brave app window, and does the unbound Alt+Left still reach Brave as Back) and `TODO(remote keycodes)` (what the Rii X8 sends for its extra
 keys). `launcher/tests/test_sway_config.py` checks there are exactly these two.

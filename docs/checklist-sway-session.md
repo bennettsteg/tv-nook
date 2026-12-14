@@ -27,6 +27,8 @@ copy `launcher/scripts/tv-nook-respawn` to `/usr/lib/tv-nook/tv-nook-respawn` an
 8. **Close.** Open an App, press `Super+q`: the App closes. On the Launcher press `Super+q`: the
    Launcher stays.
 9. **Alt+Left.** In an App, follow a link on the site, then press `Alt+Left`: the browser goes back.
+   (Nothing binds it; this is the check that the unbound key reaches Brave. If it does not, bind it
+   to a Back action or fix the inhibitor setting of `TODO(shortcut inhibition)`, step 12.)
 10. **Volume.** Play a video. `XF86AudioRaiseVolume`, `XF86AudioLowerVolume` and `XF86AudioMute`
     change the volume and mute it, in an App and on the Launcher (`wpctl get-volume @DEFAULT_AUDIO_SINK@`).
 11. **Debug terminal.** `Super+Return` opens a terminal that stays open for longer than 10

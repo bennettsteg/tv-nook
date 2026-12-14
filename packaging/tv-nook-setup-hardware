@@ -170,7 +170,7 @@ fi
 # fstab line and command arguments, so a bad one stops here, before anything is changed.
 [[ "${TV_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "TV_USER in ${conf} is not a valid user name"
 [[ "${TV_HDMI_CARD}" =~ ^[0-9]{1,2}$ ]] || die "the sound card must be a number like 0 (see aplay -l)"
-[[ "${TV_HDMI_DEVICE}" =~ ^[0-9]{1,3}$ ]] || die "the sound device must be a number like 3 (see aplay -l)"
+[[ "${TV_HDMI_DEVICE}" =~ ^[0-9]{1,2}$ ]] || die "the sound device must be a number like 3 (see aplay -l)"
 [[ "${TV_REMOTE_VENDOR_ID}" =~ ^([0-9a-fA-F]{4})?$ ]] || die "TV_REMOTE_VENDOR_ID in ${conf} must be empty or four hex digits"
 [[ "${TV_REMOTE_PRODUCT_ID}" =~ ^([0-9a-fA-F]{4})?$ ]] || die "TV_REMOTE_PRODUCT_ID in ${conf} must be empty or four hex digits"
 [[ "${volume}" =~ ^([0-9]|[1-9][0-9]|100)$ ]] || die "--volume must be a whole number from 0 to 100"
