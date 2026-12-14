@@ -1,0 +1,7 @@
+# docs
+
+| Item | What it holds |
+| --- | --- |
+| `adr/` | Architecture decision records: choices that are costly to reverse. |
+| `agents/` | Settings for the AI agent skills used on this repo (issue tracker, labels, domain docs). |
+| `checklist-phase-1.md` | The short manual checklist for phase 1 (Tiles, Domains and Presets). |
