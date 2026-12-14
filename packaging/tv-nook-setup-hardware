@@ -1,0 +1,536 @@
+#!/bin/bash
+# tv-nook-setup-hardware: the one-time, machine-specific setup that the package keeps out of
+# its install script, so a package upgrade never touches fstab or the audio hardware.
+#
+# Installed as /usr/sbin/tv-nook-setup-hardware. Nothing in the package runs it; the owner does:
+#
+#   sudo tv-nook-setup-hardware                     apply (safe to repeat)
+#   sudo tv-nook-setup-hardware --undo              take back what it changed
+#   tv-nook-setup-hardware --proxmox                print the Proxmox host lines (changes nothing)
+#   options: --card N --device N --volume PERCENT --udev-source DIR
+#
+# What applying does, in order:
+#   1. container only: adds one marked block to /etc/fstab that bind-mounts the host's udev
+#      folder (which the Proxmox host shares into the container at --udev-source) onto /run/udev,
+#      and mounts it now. Sway's input library needs it to recognise keyboards and the remote.
+#   2. defines the HDMI sound output for PipeWire: a small config file in the tv user's home
+#      that points a sound output at ALSA hw:CARD,DEVICE (default: the card and device in
+#      /etc/tv-nook/tv-nook.conf, which --card and --device override).
+#   3. unmutes the card's HDMI/master controls with amixer, sets the level, and stores it with
+#      alsactl so it survives a reboot. The first time, it keeps a copy of the old ALSA state.
+#
+# SAFE TO RERUN: every step first compares with what is already there, so a second run changes
+# no file and mounts nothing twice. --undo removes the fstab block (and unmounts), deletes the
+# sound output file and puts the old ALSA state back. It never touches the user, the Tiles or
+# the package. Group ids are never hardcoded: they are looked up with getent.
+#
+# DPKG_ROOT: like tv-nook-install, every file path is relative to ${DPKG_ROOT:-} so the tests
+# can run it in a scratch folder; commands that act on the machine (mount, amixer, ...) are
+# found on PATH, where the tests put stand-ins. Outside the tests DPKG_ROOT is empty. When it is
+# set the "must be root" check is skipped.
+#
+# TODO(udev mount in lxc): is a bind mount from fstab (host folder shared at --udev-source) the
+#   right way to get /run/udev inside the container? systemd mounts its own tmpfs on /run, which
+#   may hide a mount that the container config places on /run/udev directly. Verify on the LXC
+#   and delete this TODO (or switch the method) once it is known.
+# TODO(hdmi unmute controls): which ALSA controls unmute HDMI on the target GPU? This unmutes
+#   every IEC958, Master and PCM control the card lists. If sound stays silent, run
+#   `amixer -c CARD scontrols` and narrow or extend CONTROLS_PATTERN below.
+
+set -euo pipefail
+
+root="${DPKG_ROOT:-}"
+root="${root%/}"
+
+# Defaults, overridden by the config file and then by the options. They match config/tv-nook.conf.
+TV_USER="tv"
+TV_HDMI_CARD="0"
+TV_HDMI_DEVICE="3"
+TV_REMOTE_VENDOR_ID=""
+TV_REMOTE_PRODUCT_ID=""
+
+volume="100"
+udev_source="/mnt/host-udev"
+mode="apply"
+# The ALSA controls that are unmuted. Volume is set only on the ones that have one.
+CONTROLS_PATTERN='^(IEC958|Master|PCM)$'
+# Proxmox maps a container's gid N to the host's N plus this (the Proxmox default).
+HOST_ID_OFFSET=100000
+
+fstab_begin="# BEGIN tv-nook hardware setup (written by tv-nook-setup-hardware; --undo removes it)"
+fstab_end="# END tv-nook hardware setup"
+
+warnings=0
+tmpfiles=()
+
+say() {
+    echo "tv-nook-setup: $*"
+}
+
+warn() {
+    warnings=$((warnings + 1))
+    echo "tv-nook-setup: warning: $*" >&2
+}
+
+die() {
+    echo "tv-nook-setup: error: $*" >&2
+    exit 1
+}
+
+cleanup() {
+    local file
+    for file in "${tmpfiles[@]}"; do
+        rm -f -- "${file}"
+    done
+}
+trap cleanup EXIT
+
+usage() {
+    cat <<'EOF'
+usage: tv-nook-setup-hardware [options]
+
+  (no mode)           apply the container and HDMI sound setup; safe to repeat
+  --undo              take back what a previous run changed
+  --proxmox           print the Proxmox host lines for this container, with the group ids
+                      found here; changes nothing and needs no root rights
+
+options:
+  --card N            HDMI sound card number (default: TV_HDMI_CARD in tv-nook.conf)
+  --device N          HDMI sound device number (default: TV_HDMI_DEVICE in tv-nook.conf)
+  --volume PERCENT    level for the card's Master/PCM controls, 0 to 100 (default 100)
+  --udev-source DIR   where the Proxmox host shares its udev folder in this container
+                      (default /mnt/host-udev)
+  -h, --help          this text
+
+Card and device numbers come from `aplay -l`.
+EOF
+}
+
+# --- Options -----------------------------------------------------------------------
+
+override_card=""
+override_device=""
+
+while [ "$#" -gt 0 ]; do
+    case "${1}" in
+        --undo)
+            mode="undo"
+            shift
+            ;;
+        --proxmox)
+            mode="proxmox"
+            shift
+            ;;
+        --card)
+            override_card="${2:?--card needs a number}"
+            shift 2
+            ;;
+        --device)
+            override_device="${2:?--device needs a number}"
+            shift 2
+            ;;
+        --volume)
+            volume="${2:?--volume needs a number}"
+            shift 2
+            ;;
+        --udev-source)
+            udev_source="${2:?--udev-source needs a folder}"
+            shift 2
+            ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+# --- Configuration -----------------------------------------------------------------
+
+conf="${root}/etc/tv-nook/tv-nook.conf"
+if [ -f "${conf}" ]; then
+    # Plain KEY="value" lines, valid shell on purpose (see config/README.md).
+    # shellcheck source=/dev/null
+    . "${conf}"
+fi
+[ -z "${override_card}" ] || TV_HDMI_CARD="${override_card}"
+[ -z "${override_device}" ] || TV_HDMI_DEVICE="${override_device}"
+
+# The same kinds of checks tv-nook-install makes: these values end up in a config file, an
+# fstab line and command arguments, so a bad one stops here, before anything is changed.
+[[ "${TV_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "TV_USER in ${conf} is not a valid user name"
+[[ "${TV_HDMI_CARD}" =~ ^[0-9]{1,2}$ ]] || die "the sound card must be a number like 0 (see aplay -l)"
+[[ "${TV_HDMI_DEVICE}" =~ ^[0-9]{1,3}$ ]] || die "the sound device must be a number like 3 (see aplay -l)"
+[[ "${TV_REMOTE_VENDOR_ID}" =~ ^([0-9a-fA-F]{4})?$ ]] || die "TV_REMOTE_VENDOR_ID in ${conf} must be empty or four hex digits"
+[[ "${TV_REMOTE_PRODUCT_ID}" =~ ^([0-9a-fA-F]{4})?$ ]] || die "TV_REMOTE_PRODUCT_ID in ${conf} must be empty or four hex digits"
+[[ "${volume}" =~ ^([0-9]|[1-9][0-9]|100)$ ]] || die "--volume must be a whole number from 0 to 100"
+if ! [[ "${udev_source}" =~ ^/[A-Za-z0-9._/-]+$ ]] || [[ "${udev_source}" == *..* ]] ||
+    [ "${udev_source}" = "/run/udev" ]; then
+    die "--udev-source must be an absolute folder (letters, digits and . _ / - only), not /run/udev"
+fi
+
+# --- Helpers -----------------------------------------------------------------------
+
+# group_id NAME: the gid of the group, found with getent (never assumed).
+group_id() {
+    local entry
+    entry="$(getent group "${1}")" || return 1
+    entry="${entry#*:*:}"
+    echo "${entry%%:*}"
+}
+
+in_container() {
+    # Only systemd's clean "none" (exit 1) means bare metal; anything else counts as a
+    # container. The same rule as tv-nook-install and launcher/tvnook/container.py.
+    local status=0
+    systemd-detect-virt --container >/dev/null 2>&1 || status=$?
+    [ "${status}" -ne 1 ]
+}
+
+# replace_file TEMPFILE DEST MODE: move TEMPFILE over DEST unless the content is the same.
+# Returns 0 when DEST changed, 1 when it was already right.
+replace_file() {
+    local tmp="${1}" dest="${2}" mode="${3}"
+    if [ -f "${dest}" ] && [ ! -L "${dest}" ] && cmp -s -- "${tmp}" "${dest}"; then
+        rm -f -- "${tmp}"
+        return 1
+    fi
+    chmod "${mode}" "${tmp}"
+    mv -f -- "${tmp}" "${dest}"
+    return 0
+}
+
+new_temp() {
+    tmp="$(mktemp -- "${1}.XXXXXX")"
+    tmpfiles+=("${tmp}")
+}
+
+require_root() {
+    if [ -z "${root}" ] && [ "$(id -u)" -ne 0 ]; then
+        die "run this as root: sudo tv-nook-setup-hardware"
+    fi
+}
+
+# --- fstab block -------------------------------------------------------------------
+
+fstab="${root}/etc/fstab"
+udev_target="${root}/run/udev"
+
+# fstab_without_block: the fstab as it is, minus our block. Refuses a half block rather than
+# deleting everything after a lone BEGIN line.
+fstab_without_block() {
+    [ -f "${fstab}" ] || return 0
+    local begins ends
+    begins="$(grep -c -F -x -- "${fstab_begin}" "${fstab}" || true)"
+    ends="$(grep -c -F -x -- "${fstab_end}" "${fstab}" || true)"
+    if [ "${begins}" != "${ends}" ] || [ "${begins}" -gt 1 ]; then
+        die "${fstab#"${root}"} has a half or doubled tv-nook block; fix it by hand and run again"
+    fi
+    if [ "${begins}" -eq 0 ]; then
+        cat -- "${fstab}"
+    else
+        awk -v b="${fstab_begin}" -v e="${fstab_end}" \
+            '$0 == b { skip = 1; next } $0 == e { skip = 0; next } !skip' "${fstab}"
+    fi
+}
+
+# set_fstab_block add|remove: returns 0 when fstab changed.
+set_fstab_block() {
+    local tmp
+    [ -f "${fstab}" ] || [ "${1}" = "add" ] || return 1
+    new_temp "${fstab}"
+    {
+        fstab_without_block
+        if [ "${1}" = "add" ]; then
+            printf '%s\n%s /run/udev none bind,ro,nofail 0 0\n%s\n' \
+                "${fstab_begin}" "${udev_source}" "${fstab_end}"
+        fi
+    } >"${tmp}"
+    replace_file "${tmp}" "${fstab}" 0644
+}
+
+is_mounted() {
+    mountpoint -q -- "${udev_target}" 2>/dev/null
+}
+
+# --- The HDMI sound output ---------------------------------------------------------
+
+# Setup runs as root but the sound output belongs in the tv user's home.
+tv_uid=""
+tv_gid=""
+tv_home=""
+
+find_user() {
+    local entry
+    entry="$(getent passwd "${TV_USER}")" ||
+        die "the user ${TV_USER} does not exist; install the tv-nook package first"
+    IFS=: read -r _ _ tv_uid tv_gid _ tv_home _ <<<"${entry}"
+    [[ "${tv_home}" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "cannot use the home folder '${tv_home}' of ${TV_USER}"
+}
+
+sink_dir() {
+    echo "${root}${tv_home}/.config/pipewire/pipewire.conf.d"
+}
+
+sink_file() {
+    echo "$(sink_dir)/50-tv-nook-hdmi.conf"
+}
+
+# make_user_dirs: create the sound output folder chain, each new folder owned by the user.
+make_user_dirs() {
+    local path="${root}${tv_home}" part
+    for part in .config pipewire pipewire.conf.d; do
+        path="${path}/${part}"
+        if [ ! -d "${path}" ]; then
+            mkdir -- "${path}"
+            chown "${tv_uid}:${tv_gid}" -- "${path}"
+        fi
+    done
+}
+
+# write_sink_config: returns 0 when the file changed.
+write_sink_config() {
+    local dest tmp
+    dest="$(sink_file)"
+    make_user_dirs
+    new_temp "${dest}"
+    cat >"${tmp}" <<EOF
+# Written by tv-nook-setup-hardware: the TV's HDMI sound output, ALSA card ${TV_HDMI_CARD},
+# device ${TV_HDMI_DEVICE}. Undo with: sudo tv-nook-setup-hardware --undo
+context.objects = [
+    {   factory = adapter
+        args = {
+            factory.name           = api.alsa.pcm.sink
+            node.name              = "tv_nook_hdmi"
+            node.description       = "HDMI (TV Nook)"
+            media.class            = "Audio/Sink"
+            api.alsa.path          = "hw:${TV_HDMI_CARD},${TV_HDMI_DEVICE}"
+            audio.position         = [ FL FR ]
+        }
+    }
+]
+EOF
+    if replace_file "${tmp}" "${dest}" 0644; then
+        chown "${tv_uid}:${tv_gid}" -- "${dest}"
+        return 0
+    fi
+    return 1
+}
+
+# --- ALSA: unmute, set the level, store it -----------------------------------------
+
+state_dir="${root}/var/lib/tv-nook/hardware-setup"
+alsa_state="${root}/var/lib/alsa/asound.state"
+alsa_backup="${state_dir}/asound.state.before"
+
+unmute_and_store() {
+    local controls line name index touched=0
+    if ! controls="$(amixer -c "${TV_HDMI_CARD}" scontrols 2>/dev/null)"; then
+        warn "cannot read sound card ${TV_HDMI_CARD} (see aplay -l; is the sound device passed into the container?); sound left as it is"
+        return 0
+    fi
+
+    # Keep the old ALSA state once, so --undo can put it back.
+    if [ -f "${alsa_state}" ] && [ ! -e "${alsa_backup}" ]; then
+        mkdir -p -- "${state_dir}"
+        cp -p -- "${alsa_state}" "${alsa_backup}"
+        say "kept a copy of the old ALSA state in ${alsa_backup#"${root}"}"
+    fi
+
+    while IFS= read -r line; do
+        if [[ "${line}" =~ ^Simple\ mixer\ control\ \'([^\']+)\',([0-9]+) ]]; then
+            name="${BASH_REMATCH[1]}"
+            index="${BASH_REMATCH[2]}"
+            [[ "${name}" =~ ${CONTROLS_PATTERN} ]] || continue
+            touched=$((touched + 1))
+            case "${name}" in
+                IEC958)
+                    amixer -c "${TV_HDMI_CARD}" -q sset "${name},${index}" unmute ||
+                        say "note: ${name},${index} could not be unmuted"
+                    ;;
+                *)
+                    amixer -c "${TV_HDMI_CARD}" -q sset "${name},${index}" "${volume}%" unmute ||
+                        say "note: ${name},${index} could not be set"
+                    ;;
+            esac
+        fi
+    done <<<"${controls}"
+
+    if [ "${touched}" -eq 0 ]; then
+        warn "card ${TV_HDMI_CARD} has no IEC958, Master or PCM control to unmute; try another --card"
+        return 0
+    fi
+    say "unmuted ${touched} control(s) on card ${TV_HDMI_CARD}, level ${volume}%"
+    if alsactl store "${TV_HDMI_CARD}"; then
+        say "stored the sound level (it survives a reboot)"
+    else
+        warn "alsactl could not store the level"
+    fi
+}
+
+restore_alsa() {
+    if [ -f "${alsa_backup}" ]; then
+        cp -p -- "${alsa_backup}" "${alsa_state}"
+        rm -f -- "${alsa_backup}"
+        rmdir --ignore-fail-on-non-empty -- "${state_dir}" 2>/dev/null || true
+        say "put the old ALSA state back"
+        alsactl restore "${TV_HDMI_CARD}" || warn "alsactl could not load the old state; it applies at the next boot"
+    else
+        say "no ALSA state copy was kept, so the mixer is left as it is"
+    fi
+}
+
+# --- Proxmox host lines ------------------------------------------------------------
+
+# render_template FILE: the example file with its @TOKENS@ filled in from what is detected here.
+render_template() {
+    sed \
+        -e "s|@AUDIO_GID@|${gid_audio}|g" \
+        -e "s|@VIDEO_GID@|${gid_video}|g" \
+        -e "s|@RENDER_GID@|${gid_render}|g" \
+        -e "s|@INPUT_GID@|${gid_input}|g" \
+        -e "s|@HOST_INPUT_GID@|$((HOST_ID_OFFSET + gid_input))|g" \
+        -e "s|@HDMI_CARD@|${TV_HDMI_CARD}|g" \
+        -e "s|@HDMI_DEVICE@|${TV_HDMI_DEVICE}|g" \
+        -e "s|@UDEV_SOURCE@|${udev_source#/}|g" \
+        -e "s|@REMOTE_VENDOR_ID@|${vendor}|g" \
+        -e "s|@REMOTE_PRODUCT_ID@|${product}|g" \
+        -- "${1}"
+}
+
+print_proxmox() {
+    local share="${root}/usr/share/tv-nook/proxmox" name
+    local gid_audio gid_video gid_render gid_input
+    gid_audio="$(group_id audio)" || die "this system has no 'audio' group, so its gid cannot be detected"
+    gid_video="$(group_id video)" || die "this system has no 'video' group, so its gid cannot be detected"
+    gid_render="$(group_id render)" || die "this system has no 'render' group, so its gid cannot be detected"
+    gid_input="$(group_id input)" || die "this system has no 'input' group, so its gid cannot be detected"
+    vendor="${TV_REMOTE_VENDOR_ID:-XXXX}"
+    product="${TV_REMOTE_PRODUCT_ID:-XXXX}"
+    if [ -z "${TV_REMOTE_VENDOR_ID}" ] || [ -z "${TV_REMOTE_PRODUCT_ID}" ]; then
+        echo "tv-nook-setup: warning: TV_REMOTE_VENDOR_ID / TV_REMOTE_PRODUCT_ID are empty in ${conf#"${root}"}; the udev rule shows XXXX (run lsusb on the host)" >&2
+    fi
+    for name in lxc.conf.example 99-tv-nook-remote.rules.example; do
+        [ -f "${share}/${name}" ] || die "missing ${share#"${root}"}/${name}; is the tv-nook package installed?"
+    done
+    echo "# ===== 1. Add to /etc/pve/lxc/<container id>.conf on the Proxmox host ====="
+    render_template "${share}/lxc.conf.example"
+    echo
+    echo "# ===== 2. Save as /etc/udev/rules.d/99-tv-nook-remote.rules on the Proxmox host ====="
+    render_template "${share}/99-tv-nook-remote.rules.example"
+}
+
+# --- Modes -------------------------------------------------------------------------
+
+apply() {
+    local in_lxc=0
+    find_user
+
+    if in_container; then
+        in_lxc=1
+        say "container: setting up the /run/udev mount"
+        if set_fstab_block add; then
+            say "added the /run/udev bind mount (from ${udev_source}) to ${fstab#"${root}"}"
+            if [ -z "${root}" ] && [ -d /run/systemd/system ]; then
+                systemctl daemon-reload || true
+            fi
+        else
+            say "${fstab#"${root}"} already has the /run/udev mount"
+        fi
+        if is_mounted; then
+            say "/run/udev is already mounted"
+        elif [ ! -d "${root}${udev_source}" ]; then
+            warn "${udev_source} does not exist in this container: share the host's /run/udev into it first (data/proxmox/README.md), restart the container and run this again"
+        else
+            mkdir -p -- "${udev_target}"
+            mount -o bind,ro -- "${root}${udev_source}" "${udev_target}"
+            say "mounted ${udev_source} on /run/udev"
+        fi
+    else
+        say "bare metal: /run/udev is the real one, nothing to mount"
+    fi
+
+    local sink_path
+    sink_path="$(sink_file)"
+    if write_sink_config; then
+        say "defined the HDMI sound output (card ${TV_HDMI_CARD}, device ${TV_HDMI_DEVICE}) in ${sink_path#"${root}"}"
+        say "restart PipeWire to pick it up: reboot, or restart user@${tv_uid}.service"
+    else
+        say "the HDMI sound output is already defined"
+    fi
+
+    unmute_and_store
+
+    local name missing=""
+    for name in audio video render input; do
+        if ! id -nG "${TV_USER}" | tr ' ' '\n' | grep -qx -- "${name}"; then
+            missing="${missing} ${name}"
+        fi
+    done
+    if [ -n "${missing}" ]; then
+        warn "${TV_USER} is not in the group(s):${missing}; run: sudo usermod -aG <group> ${TV_USER}"
+    fi
+    if [ "${in_lxc}" -eq 1 ]; then
+        say "next: run  tv-nook-setup-hardware --proxmox  for the lines the Proxmox host needs"
+    fi
+    if [ "${warnings}" -gt 0 ]; then
+        say "finished with ${warnings} warning(s) above; fix them and run this again"
+    else
+        say "done"
+    fi
+}
+
+undo() {
+    # The user may be gone by now; the fstab and ALSA parts of the undo do not need it.
+    if getent passwd "${TV_USER}" >/dev/null; then
+        find_user
+    else
+        warn "the user ${TV_USER} does not exist, so its sound output file cannot be looked for"
+    fi
+    if [ -f "${fstab}" ] && set_fstab_block remove; then
+        say "removed the /run/udev block from ${fstab#"${root}"}"
+    else
+        say "${fstab#"${root}"} has no tv-nook block"
+    fi
+    if is_mounted; then
+        if umount -- "${udev_target}"; then
+            say "unmounted /run/udev"
+        else
+            warn "could not unmount /run/udev; it goes away at the next reboot"
+        fi
+    fi
+    local file=""
+    [ -z "${tv_home}" ] || file="$(sink_file)"
+    if [ -z "${file}" ]; then
+        :
+    elif [ -e "${file}" ] || [ -L "${file}" ]; then
+        rm -f -- "${file}"
+        rmdir --ignore-fail-on-non-empty -- "$(sink_dir)" "$(dirname "$(sink_dir)")" 2>/dev/null || true
+        say "removed the HDMI sound output definition"
+    else
+        say "no HDMI sound output definition to remove"
+    fi
+    restore_alsa
+    if [ "${warnings}" -gt 0 ]; then
+        say "undone, with ${warnings} warning(s) above"
+    else
+        say "undone"
+    fi
+}
+
+case "${mode}" in
+    apply)
+        require_root
+        apply
+        ;;
+    undo)
+        require_root
+        undo
+        ;;
+    proxmox)
+        print_proxmox
+        ;;
+esac

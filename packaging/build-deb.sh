@@ -64,6 +64,8 @@ done
 put 0755 launcher/scripts/tv-nook-policy-helper /usr/lib/tv-nook/tv-nook-policy-helper
 put 0755 launcher/scripts/tv-nook-respawn /usr/lib/tv-nook/tv-nook-respawn
 put 0755 packaging/tv-nook-install /usr/lib/tv-nook/tv-nook-install
+# The one-time hardware setup command. Installed, but no package script ever runs it.
+put 0755 packaging/tv-nook-setup-hardware /usr/sbin/tv-nook-setup-hardware
 put 0644 packaging/tv-nook.service /usr/lib/systemd/system/tv-nook.service
 
 # Settings: conffiles, so dpkg keeps the owner's edits on upgrade.
@@ -76,6 +78,11 @@ put 0644 data/policy/policy-base.json /usr/share/tv-nook/policy-base.json
 put 0644 data/wallpaper/wallpaper.png /usr/share/tv-nook/wallpaper.png
 put 0644 data/sudoers/tv-nook /usr/share/tv-nook/sudoers
 put 0644 data/polkit/50-tv-nook.rules /usr/share/tv-nook/polkit.rules
+# The Proxmox host examples: `tv-nook-setup-hardware --proxmox` fills them in.
+for file in "${repo}"/data/proxmox/*.example; do
+    name="$(basename "${file}")"
+    put 0644 "data/proxmox/${name}" "/usr/share/tv-nook/proxmox/${name}"
+done
 for file in "${repo}"/data/icons/*.png; do
     name="$(basename "${file}")"
     put 0644 "data/icons/${name}" "/usr/share/tv-nook/icons/${name}"

@@ -8,8 +8,8 @@ Every folder has a README that explains each file in it.
 | --- | --- |
 | `launcher/` | The Python code (`launcher/tvnook`), its tests (`launcher/tests`) and the installed entry-point scripts (`launcher/scripts`). |
 | `config/` | Settings installed for the owner to edit (`tv-nook.conf` and the Sway session `sway.conf`, both conffiles). |
-| `data/` | Static data files the package installs: the base Policy, the sudoers rule, the wallpaper and the Presets' icons. |
-| `packaging/` | The single `.deb`: control file, systemd service, install script, install/removal hooks, the build script and the package test. |
+| `data/` | Static data files the package installs: the base Policy, the sudoers rule, the wallpaper, the Presets' icons and the Proxmox host examples (`data/proxmox/`). |
+| `packaging/` | The single `.deb`: control file, systemd service, install script, install/removal hooks, the one-time hardware setup command, the build script and the package test. |
 | `docs/` | Decisions (`adr/`), agent settings (`agents/`) and manual checklists. |
 | `GLOSSARY.md` | The project vocabulary: Tile, Preset, App, Launcher, Home, Allowlist and so on. |
 | `CLAUDE.md` | Pointers for AI agents working on the repo. |
@@ -37,9 +37,31 @@ sudo apt update
 sudo apt install ./tv-nook_<version>_all.deb
 ```
 
-Without Brave, `apt install` stops and says `tv-nook` depends on `brave-browser`. Hardware setup for
-a container or the HDMI sound output is a separate step. Everything about the package, including
-how to build it (`packaging/build-deb.sh`), is in `packaging/README.md`.
+Without Brave, `apt install` stops and says `tv-nook` depends on `brave-browser`. What you trust
+is only that one key (used for that one source) and the `brave-browser` package it signs; TV Nook
+itself downloads nothing. Everything about the package, including how to build it
+(`packaging/build-deb.sh`), is in `packaging/README.md`.
+
+## Hardware setup (one time)
+
+The package deliberately leaves out the machine-specific steps, so an upgrade never touches
+`fstab` or the audio hardware. They are one command, safe to repeat and able to undo itself:
+
+```
+sudo tv-nook-setup-hardware            # /run/udev mount (containers), HDMI sound output, unmute
+sudo tv-nook-setup-hardware --undo     # take it back
+tv-nook-setup-hardware --proxmox       # print the Proxmox host lines, with this container's group ids
+```
+
+The HDMI card and device come from `TV_HDMI_CARD` and `TV_HDMI_DEVICE` in
+`/etc/tv-nook/tv-nook.conf` (`aplay -l` shows them); `--card` and `--device` override them.
+
+In an unprivileged Proxmox LXC the host must also pass in the GPU, the sound card, `/dev/input` and
+`/run/udev`, and give the remote's receiver the right permissions. The package cannot do that. The
+ready-to-use example lines (container config and udev rule) and the numbered steps, in order, are in
+`data/proxmox/README.md`; the command above prints them with the group ids found in your container
+instead of ones copied from another machine. The open hardware questions are listed in
+`packaging/README.md`, and the manual checklist is `docs/checklist-hardware-setup.md`.
 
 ## Development
 

@@ -11,6 +11,7 @@
 | `checklist-icons.md` | The short manual checklist for Tile icons (fetch from the site, fallbacks, one icon per Tile, Presets' bundled icons, shown in the Launcher). |
 | `checklist-settings-sound.md` | The short manual checklist for the Settings button and the Sound page (outputs, default, volume, mute, PipeWire not running). |
 | `checklist-settings-wifi-power.md` | The short manual checklist for the Wi-Fi page (bare metal), Power with "Are you sure?" and the polkit rule, the Browser setup button and the open Widevine questions. |
+| `checklist-hardware-setup.md` | The short manual checklist for the hardware setup command (`/run/udev` mount, HDMI sound, unmute, rerun and undo, group ids) and the Proxmox host side. |
 | `checklist-packaging.md` | The short manual checklist for the `.deb` (build, install on bare metal and in the LXC, the service at boot, restart on failure, upgrade, removal and purge, the TTY-in-LXC question). |
 | `checklist-sway-session.md` | The short manual checklist for the Sway session (fullscreen, cursor, wallpaper, hotkeys, respawn, shortcuts inhibitor, watcher, remote). |
 | `checklist-phase-4-tiles.md` | The short manual checklist for adding, editing and removing Tiles in the Launcher. |
