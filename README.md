@@ -17,7 +17,8 @@ Every folder has a README that explains each file in it.
 | `.shellcheckrc` | ShellCheck configuration for the shell scripts. |
 | `.gitignore` | Files git should not track. |
 | `.gitattributes` | Keeps Unix line endings on the files that run on Linux. |
-| `install.sh` | Development install script (empty placeholder until the development install script ticket). |
+| `install.sh` | Development install script: builds the `.deb` from this checkout and installs it (see "Install from a checkout" below). The only thing that adds Brave's apt repository, and only after asking. |
+| `.github/` | The CI workflow (`workflows/ci.yml`): ruff, ShellCheck and pytest on every push; a version tag builds the `.deb`. |
 | `LICENSE` | MIT. |
 
 ## Install
@@ -63,6 +64,17 @@ ready-to-use example lines (container config and udev rule) and the numbered ste
 instead of ones copied from another machine. The open hardware questions are listed in
 `packaging/README.md`, and the manual checklist is `docs/checklist-hardware-setup.md`.
 
+## Install from a checkout
+
+To try your changes on a test machine (Ubuntu Server 26.04, bare metal or LXC), run `./install.sh`
+as your normal user (it uses `sudo` where needed). It builds the `.deb` with `packaging/build-deb.sh
+--dev` and installs it with apt, so it does exactly what the package does, with a `+dev<time>`
+version that makes apt take your files every time. If Brave cannot be installed from the machine's
+apt sources, it prints what it would add (Brave's signing key, one apt source line, `apt update`) and
+asks before doing it; this script is the only place that ever adds Brave's repository, and any
+answer except yes leaves the machine untouched. The service is enabled but not started: start it
+with `sudo systemctl start tv-nook` or reboot.
+
 ## Development
 
 Needs Python 3.10 or newer. Works on Linux and on plain Windows.
@@ -72,9 +84,10 @@ python -m venv .venv
 .venv/bin/pip install -e ".[dev]"      # on Windows: .venv\Scripts\pip
 .venv/bin/pytest
 .venv/bin/ruff check .
+.venv/bin/ruff format --check .
 ```
 
-On Linux, `shellcheck $(git ls-files '*.sh') launcher/scripts/tv-nook-respawn packaging/tv-nook-install
-packaging/postinst packaging/prerm packaging/postrm` checks the shell scripts (run it in WSL or
-Docker on Windows). `packaging/test-package.sh` (also run by `pytest` where bash and dpkg exist)
+On Linux, `packaging/check-shell.sh` runs ShellCheck on every shell script (run it in WSL or Docker
+on Windows; `--list` shows which files it covers). CI (`.github/`) runs exactly these four commands
+on every push. `packaging/test-package.sh` (also run by `pytest` where bash and dpkg exist)
 installs the real `.deb` into a scratch folder. The one runtime dependency, `tldextract`, is explained in `launcher/tvnook/README.md`.

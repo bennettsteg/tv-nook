@@ -11,7 +11,8 @@ Everything that turns the repository into the single TV Nook `.deb` for Ubuntu S
 | `tv-nook-install` | The idempotent install script (installed as `/usr/lib/tv-nook/tv-nook-install`). All the real work. |
 | `tv-nook-setup-hardware` | The separate one-time hardware setup command (installed as `/usr/sbin/tv-nook-setup-hardware`). No package script runs it. See "The hardware setup command". |
 | `postinst`, `prerm`, `postrm` | The dpkg hooks. `postinst` only calls `tv-nook-install`; `prerm` stops the service; `postrm` cleans up on removal and purge. |
-| `build-deb.sh` | Builds the `.deb` from the repository with `dpkg-deb` (no debhelper). `packaging/build-deb.sh [--version V] [--output DIR]` prints the path; the default folder is `dist/`. |
+| `build-deb.sh` | Builds the `.deb` from the repository with `dpkg-deb` (no debhelper). `packaging/build-deb.sh [--dev] [--version V] [--output DIR]` prints the path; the default folder is `dist/`. `--dev` appends `+dev<UTC time>` to the version: it sorts after the release it is based on and after the previous dev build, so apt always installs it (used by `install.sh`). |
+| `check-shell.sh` | Runs ShellCheck on every shell script git knows (first line is a bash or sh shebang, so files such as `postinst` count and Python files do not). `--list` only prints the files. CI and developers run the same command. |
 | `test-package.sh` | The package test: builds the `.deb`, installs, reinstalls, removes and purges it with the real `dpkg` into a scratch folder. See "Testing". |
 
 ## Where every file ends up
@@ -189,6 +190,14 @@ scratch folder; otherwise it writes a marker file (the Tiles-to-Policy seam has 
 `pytest` runs this script through `launcher/tests/test_package_install.py` and skips where bash or
 dpkg is missing (plain Windows); `launcher/tests/test_package_files.py` checks the files as text and
 runs everywhere. Run it in an Ubuntu container for the closest match to the real machine.
+
+## The development install and the release
+
+The root `install.sh` is not a second implementation of these steps: it runs `build-deb.sh --dev`
+and `apt-get install` on the result, so `tv-nook-install` (through `postinst`) does the same work
+as for a released package. It is the only thing that adds Brave's apt repository, after printing
+what it adds and asking; the package never does (a test fails if any other file mentions the
+repository). A `v<version>` tag builds the release `.deb` in CI (`.github/README.md`).
 
 ## Open question (one TODO, one place)
 

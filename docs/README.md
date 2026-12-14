@@ -13,6 +13,7 @@
 | `checklist-settings-wifi-power.md` | The short manual checklist for the Wi-Fi page (bare metal), Power with "Are you sure?" and the polkit rule, the Browser setup button and the open Widevine questions. |
 | `checklist-hardware-setup.md` | The short manual checklist for the hardware setup command (`/run/udev` mount, HDMI sound, unmute, rerun and undo, group ids) and the Proxmox host side. |
 | `checklist-packaging.md` | The short manual checklist for the `.deb` (build, install on bare metal and in the LXC, the service at boot, restart on failure, upgrade, removal and purge, the TTY-in-LXC question). |
+| `checklist-dev-install-ci.md` | The short manual checklist for the development install script (`install.sh`: asks before adding Brave's apt repository, builds and installs the package, same result as the release package) and CI (ruff, ShellCheck, pytest on every push; a tag builds the `.deb`). |
 | `checklist-sway-session.md` | The short manual checklist for the Sway session (fullscreen, cursor, wallpaper, hotkeys, respawn, shortcuts inhibitor, watcher, remote). |
 | `checklist-phase-4-tiles.md` | The short manual checklist for adding, editing and removing Tiles in the Launcher. |
 | `checklist-phase-3-launcher.md` | The short manual checklist for the Launcher grid (fullscreen, arrows, Enter, click, Escape, hint bar, first-run Presets). |

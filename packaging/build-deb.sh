@@ -1,9 +1,10 @@
 #!/bin/bash
 # build-deb.sh: build the single TV Nook .deb from this repository.
 #
-#   packaging/build-deb.sh [--version VERSION] [--output DIR]
+#   packaging/build-deb.sh [--dev] [--version VERSION] [--output DIR]
 #
 # VERSION defaults to the one in pyproject.toml; DIR defaults to dist/ (git ignores it).
+# --dev appends +dev<UTC time> to the version (the development install script uses it).
 # Prints the path of the .deb. Needs dpkg-deb (Linux, WSL or an Ubuntu container). It copies
 # files and runs nothing from the package; it downloads nothing.
 #
@@ -16,6 +17,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 version=""
 output="${repo}/dist"
+dev=0
 
 while [ "$#" -gt 0 ]; do
     case "${1}" in
@@ -27,8 +29,12 @@ while [ "$#" -gt 0 ]; do
             output="${2:?--output needs a folder}"
             shift 2
             ;;
+        --dev)
+            dev=1
+            shift
+            ;;
         *)
-            echo "usage: build-deb.sh [--version VERSION] [--output DIR]" >&2
+            echo "usage: build-deb.sh [--dev] [--version VERSION] [--output DIR]" >&2
             exit 2
             ;;
     esac
@@ -37,6 +43,11 @@ done
 if [ -z "${version}" ]; then
     # tr: a Windows checkout of pyproject.toml may have carriage returns.
     version="$(tr -d '\r' <"${repo}/pyproject.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)"
+fi
+if [ "${dev}" -eq 1 ]; then
+    # A development build: "+dev" and the UTC time sort after the release it is based on and
+    # after the previous dev build, so apt treats every new build as an upgrade and installs it.
+    version="${version}+dev$(date -u +%Y%m%d%H%M%S)"
 fi
 if ! [[ "${version}" =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
     echo "build-deb.sh: '${version}' is not a valid Debian version" >&2
