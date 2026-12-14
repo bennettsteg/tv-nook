@@ -1,4 +1,4 @@
-# share
+# data
 
 Data files the package will install on the target machine. They are not Python code.
 

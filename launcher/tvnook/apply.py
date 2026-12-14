@@ -2,7 +2,7 @@
 
 `sudo_policy_step(run)` returns the "Policy step" a TilesStore calls after saving
 its Tiles file. The step runs the one root helper through sudo. The sudoers rule
-(share/sudoers/tv-nook) allows exactly that command and nothing else.
+(data/sudoers/tv-nook) allows exactly that command and nothing else.
 
 `run` is the project's one subprocess function: it takes a list of arguments (never
 a shell string) and returns something with `.returncode` and `.stderr`, like

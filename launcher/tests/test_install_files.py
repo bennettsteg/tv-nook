@@ -8,11 +8,11 @@ from pathlib import Path
 
 from tvnook.paths import HELPER_FILE
 
-ROOT = Path(__file__).parent.parent
+REPO = Path(__file__).parent.parent.parent
 
 
 def sudoers_rules():
-    text = (ROOT / "share" / "sudoers" / "tv-nook").read_text(encoding="utf-8")
+    text = (REPO / "data" / "sudoers" / "tv-nook").read_text(encoding="utf-8")
     lines = [line.strip() for line in text.splitlines()]
     return [line for line in lines if line and not line.startswith("#")]
 
@@ -34,7 +34,9 @@ def test_the_sudoers_rule_pins_the_helper_to_no_arguments():
 def test_the_helper_script_runs_python_in_isolated_mode():
     # -I ignores PYTHON* environment variables and the user's site folder, so the
     # caller cannot slip code into a program that runs as root.
-    first_line = (ROOT / "scripts" / "tv-nook-policy-helper").read_text(encoding="utf-8")
+    first_line = (REPO / "launcher" / "scripts" / "tv-nook-policy-helper").read_text(
+        encoding="utf-8"
+    )
     first_line = first_line.splitlines()[0]
 
     assert first_line == "#!/usr/bin/python3 -I"

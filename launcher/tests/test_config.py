@@ -13,7 +13,7 @@ import pytest
 
 from tvnook.config import ConfigError, load_config
 
-SHIPPED = Path(__file__).resolve().parent.parent / "config" / "tv-nook.conf"
+SHIPPED = Path(__file__).resolve().parent.parent.parent / "config" / "tv-nook.conf"
 
 
 def write(tmp_path, text):

@@ -5,7 +5,7 @@ or bare metal) with Sway running as the `tv` user, Brave installed, and the syst
 `python3-gi` and `gir1.2-gtk-4.0`.
 
 1. `pytest` and `ruff check .` finish with no failures (`pip install -e ".[dev]"` first).
-2. `pytest tests/test_launcher_model.py` passes: this is the selection and launch logic.
+2. `pytest launcher/tests/test_launcher_model.py` passes: this is the selection and launch logic.
 3. As `tv`, inside the Sway session, start `python3 -m tvnook.launcher`. With no Tiles file yet it
    opens fullscreen with no border, title bar or bar of any kind.
 4. `/var/lib/tv-nook/tiles.json` now exists (writable by `tv`; if the folder is missing, create it
