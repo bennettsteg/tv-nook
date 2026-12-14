@@ -20,10 +20,12 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402  (must come after require_version)
 
 from tvnook import runner  # noqa: E402
+from tvnook.apply import sudo_policy_step  # noqa: E402
 from tvnook.browser import Browser, default_data_dir  # noqa: E402
 from tvnook.config import DEFAULT_PATH, load_config  # noqa: E402
+from tvnook.launcher_dialogs import CSS as DIALOG_CSS  # noqa: E402
+from tvnook.launcher_dialogs import DialogView  # noqa: E402
 from tvnook.launcher_model import (  # noqa: E402
-    HINT,
     PALETTE,
     LauncherModel,
     columns_for_width,
@@ -36,6 +38,7 @@ from tvnook.settings_view import CSS as SETTINGS_CSS  # noqa: E402
 from tvnook.settings_view import SettingsView, TopBar  # noqa: E402
 from tvnook.sound import Sound  # noqa: E402
 from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
+from tvnook.tile_editor import TileEditor  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
 CSS = (
@@ -49,9 +52,11 @@ window { background: #10151b; color: #f2f2f2; }
 .message { font-size: 26px; color: #ffb4a8; padding: 8px; }
 .hint { font-size: 22px; color: #9aa5b1; padding: 14px; }
 .empty { font-size: 34px; color: #9aa5b1; }
+.c-add { background: #2a3440; }
 """
-    + "\n".join(f".c-{color[1:]} {{ background: {color}; }}" for color in PALETTE)
+    + DIALOG_CSS
     + SETTINGS_CSS
+    + "\n".join(f".c-{color[1:]} {{ background: {color}; }}" for color in PALETTE)
 )
 
 
@@ -74,6 +79,23 @@ def _make_cell(tile):
     return cell
 
 
+def _make_add_cell():
+    """The "+ Add Tile" cell at the end of the grid."""
+    plus = Gtk.Label(label="+", hexpand=True)
+    plus.add_css_class("letter")
+    square = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+    square.add_css_class("square")
+    square.add_css_class("c-add")
+    square.append(plus)
+    name = Gtk.Label(label="Add Tile")
+    name.add_css_class("name")
+    cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, focusable=True)
+    cell.add_css_class("cell")
+    cell.append(square)
+    cell.append(name)
+    return cell
+
+
 class LauncherWindow(Gtk.ApplicationWindow):
     def __init__(self, app, model, error=""):
         super().__init__(application=app)
@@ -81,21 +103,12 @@ class LauncherWindow(Gtk.ApplicationWindow):
         self.set_decorated(False)
 
         self.cells = []
-        grid = Gtk.Grid(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        for index, tile in enumerate(model.tiles):
-            cell = _make_cell(tile)
-            click = Gtk.GestureClick()
-            click.connect("released", self._on_click, index)
-            cell.add_controller(click)
-            motion = Gtk.EventControllerMotion()
-            motion.connect("motion", self._on_motion, index)  # "motion", not "enter": see README
-            cell.add_controller(motion)
-            grid.attach(cell, index % model.columns, index // model.columns, 1, 1)
-            self.cells.append(cell)
+        self.grid = Gtk.Grid(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self._fill_grid()
 
-        if model.tiles:
+        if model.cell_count:
             body = Gtk.ScrolledWindow(vexpand=True)
-            body.set_child(grid)
+            body.set_child(self.grid)
         else:
             text = error or "No Tiles yet."
             body = Gtk.Label(label=text, vexpand=True, wrap=True)
@@ -103,7 +116,7 @@ class LauncherWindow(Gtk.ApplicationWindow):
 
         self.message = Gtk.Label(label="")
         self.message.add_css_class("message")
-        hint = Gtk.Label(label=HINT)
+        hint = Gtk.Label(label=model.hint)
         hint.add_css_class("hint")
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.top_bar = TopBar(model, self.refresh)  # the Settings button (see settings_view.py)
@@ -116,7 +129,11 @@ class LauncherWindow(Gtk.ApplicationWindow):
         self.stack = Gtk.Stack()
         self.stack.add_named(page, "grid")
         self.stack.add_named(self.settings_view, "settings")
-        self.set_child(self.stack)
+        self.overlay = Gtk.Overlay()  # the Add/Edit/Remove dialogs are laid over the grid
+        self.overlay.set_child(self.stack)
+        self.set_child(self.overlay)
+        self.dialog_view = None
+        self._shown_revision = model.revision
 
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)  # before any focused widget
@@ -126,12 +143,55 @@ class LauncherWindow(Gtk.ApplicationWindow):
         self.refresh()
         self.fullscreen()
 
+    def _fill_grid(self):
+        """(Re)build the cells: one per Tile, then the "+ Add Tile" cell."""
+        child = self.grid.get_first_child()
+        while child is not None:
+            following = child.get_next_sibling()
+            self.grid.remove(child)
+            child = following
+        self.cells = []
+        columns = self.model.columns
+        for index in range(self.model.cell_count):
+            is_add = index == self.model.add_index
+            cell = _make_add_cell() if is_add else _make_cell(self.model.tiles[index])
+            click = Gtk.GestureClick()
+            click.set_button(1)  # the primary button or a tap; right-click is the menu below
+            click.connect("released", self._on_click, index)
+            cell.add_controller(click)
+            right_click = Gtk.GestureClick()
+            right_click.set_button(3)
+            right_click.connect("pressed", self._on_right_click, index)
+            cell.add_controller(right_click)
+            motion = Gtk.EventControllerMotion()
+            motion.connect("motion", self._on_motion, index)  # "motion", not "enter": see README
+            cell.add_controller(motion)
+            self.grid.attach(cell, index % columns, index // columns, 1, 1)
+            self.cells.append(cell)
+
+    def _sync_dialog(self):
+        """Show the model's open dialog (if any) over the grid."""
+        if self.dialog_view is not None and self.dialog_view.dialog is not self.model.dialog:
+            self.overlay.remove_overlay(self.dialog_view.widget)
+            self.dialog_view = None
+        if self.dialog_view is None and self.model.dialog is not None:
+            self.dialog_view = DialogView(self.model, self.refresh)
+            self.overlay.add_overlay(self.dialog_view.widget)
+            self.dialog_view.focus()
+        if self.dialog_view is not None:
+            self.dialog_view.refresh()
+
     def refresh(self):
-        """Show the model's selection and message."""
+        """Show the model's selection, message and open dialog."""
+        if self._shown_revision != self.model.revision:  # Tiles were added, edited or removed
+            self._shown_revision = self.model.revision
+            self._fill_grid()
+        self._sync_dialog()
         for index, cell in enumerate(self.cells):
             if index == self.model.selected and not self.model.settings_focused:
                 cell.add_css_class("selected")
-                cell.grab_focus()  # also scrolls the grid so the selected Tile is visible
+                if self.model.dialog is None:  # a dialog keeps the focus for its own widgets
+                    cell.grab_focus()  # also scrolls the grid so the selected Tile is visible
             else:
                 cell.remove_css_class("selected")
         self.message.set_label(self.model.message)
@@ -141,12 +201,19 @@ class LauncherWindow(Gtk.ApplicationWindow):
         self.stack.set_visible_child_name("settings" if self.model.settings_open else "grid")
 
     def _on_key(self, _controller, keyval, _keycode, _state):
-        self.model.press(Gdk.keyval_name(keyval) or "")
+        name = Gdk.keyval_name(keyval) or ""
+        if self.model.typing and name != "Escape":
+            return False  # the open form's text fields and buttons get every other key
+        self.model.press(name)
         self.refresh()
         return True  # every key is ours: GTK must not also move its own focus
 
     def _on_click(self, _gesture, _n_press, _x, _y, index):
         self.model.click(index)
+        self.refresh()
+
+    def _on_right_click(self, _gesture, _n_press, _x, _y, index):
+        self.model.context(index)
         self.refresh()
 
     def _on_motion(self, _controller, _x, _y, index):
@@ -181,12 +248,20 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     config = load_config(args.config)
-    store = TilesStore(args.tiles or TILES_FILE)
+    # Saving a Tile runs the Policy step: the root helper through `sudo -n` (apply.py).
+    store = TilesStore(
+        args.tiles or TILES_FILE,
+        apply_policy=sudo_policy_step(runner.run),
+        browser_data_dir=default_data_dir(config),
+    )
     error = ""
+    editor = TileEditor(store)
     try:
         tiles = load_tiles(store)
     except TilesError as problem:
-        tiles, error = [], str(problem)  # show the problem on screen instead of crashing
+        # Show the problem on screen instead of crashing, and offer no editing: the
+        # unreadable Tiles file is left exactly as it is.
+        tiles, error, editor = [], str(problem), None
     browser = Browser(config, default_data_dir(config))
 
     def on_activate(app):
@@ -195,6 +270,7 @@ def main(argv=None):
             tiles,
             browser,
             columns=columns_for_width(_screen_width()),
+            editor=editor,
             settings=SettingsModel(Sound(run=runner.run)),
         )
         LauncherWindow(app, model, error).present()

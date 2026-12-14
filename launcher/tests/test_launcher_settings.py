@@ -15,6 +15,8 @@ from tvnook.fake_runner import FakeRunner
 from tvnook.launcher_model import LauncherModel
 from tvnook.settings_model import SettingsModel
 from tvnook.sound import Sound
+from tvnook.tile_editor import TileEditor
+from tvnook.tiles import TilesStore
 
 
 def tile(tile_id):
@@ -195,3 +197,19 @@ def test_a_launcher_built_without_settings_has_no_button():
 
     assert not model.settings_focused
     assert model.settings is None
+
+
+def test_with_tile_editing_on_up_from_the_first_row_still_reaches_the_button(tmp_path):
+    model, _ = make(count=0)  # no Tiles: only the "+ Add Tile" cell
+    model.editor = TileEditor(TilesStore(tmp_path / "tiles.json"))
+    model.selected = 0
+
+    press(model, "Up")
+    assert model.settings_focused
+
+    press(model, "Return")  # opens Settings, not the Add Tile form
+    assert model.settings.is_open
+    assert model.dialog is None
+
+    press(model, "Escape", "Down")
+    assert (model.settings_focused, model.selected) == (False, 0)
