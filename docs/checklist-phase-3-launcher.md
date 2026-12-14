@@ -1,6 +1,6 @@
 # Manual checklist: phase 3 (Launcher grid)
 
-Steps 1 and 2 run anywhere, including plain Windows. Steps 3 to 12 need the real machine (the LXC
+Steps 1 and 2 run anywhere, including plain Windows. Steps 3 to 13 need the real machine (the LXC
 or bare metal) with Sway running as the `tv` user, Brave installed, and the system packages
 `python3-gi` and `gir1.2-gtk-4.0`.
 
@@ -29,6 +29,10 @@ or bare metal) with Sway running as the `tv` user, Brave installed, and the syst
     the file back.
 12. Break the Tiles file (replace it with `not json`) and start the Launcher: it shows a message that
     the file cannot be read instead of a grid, and the file is unchanged. Restore it.
+
+13. With the Launcher showing, `swaymsg -t get_tree | grep app_id` lists `"tv-nook-launcher"` for it.
+    If it shows something else, the Home command would close the Launcher: fix the name in
+    `launcher.py` before going on.
 
 Open for the real screen: do 6 columns at 1920 px and the 200 px squares look right from the sofa?
 Adjust `CELL_WIDTH` in `launcher_model.py` and the sizes in the CSS in `launcher.py` if not.

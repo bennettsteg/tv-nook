@@ -17,7 +17,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, Gtk, Pango  # noqa: E402  (must come after require_version)
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402  (must come after require_version)
 
 from tvnook.browser import Browser, default_data_dir  # noqa: E402
 from tvnook.config import DEFAULT_PATH, load_config  # noqa: E402
@@ -30,6 +30,7 @@ from tvnook.launcher_model import (  # noqa: E402
     tile_look,
 )
 from tvnook.paths import TILES_FILE  # noqa: E402
+from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
 CSS = """
@@ -173,7 +174,11 @@ def main(argv=None):
         model = LauncherModel(tiles, browser, columns=columns_for_width(_screen_width()))
         LauncherWindow(app, model, error).present()
 
-    app = Gtk.Application(application_id="org.tvnook.Launcher")
+    # Sway sees the Launcher by its app_id, which must be LAUNCHER_APP_ID. GTK refuses an
+    # application id without a dot, so set the program name (what GTK uses for the Wayland
+    # app_id) and leave the application id empty. NON_UNIQUE: no D-Bus registration is needed.
+    GLib.set_prgname(LAUNCHER_APP_ID)
+    app = Gtk.Application(application_id=None, flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.connect("activate", on_activate)
     return app.run(None)
 
