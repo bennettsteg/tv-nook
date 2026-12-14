@@ -26,10 +26,10 @@ from tvnook.launcher_model import (  # noqa: E402
     PALETTE,
     LauncherModel,
     columns_for_width,
-    default_tiles_path,
     load_tiles,
     tile_look,
 )
+from tvnook.paths import TILES_FILE  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
 CSS = """
@@ -156,11 +156,11 @@ def _load_css():
 def main(argv=None):
     parser = argparse.ArgumentParser(description="TV Nook Launcher")
     parser.add_argument("--config", default=str(DEFAULT_PATH), help="config file to read")
-    parser.add_argument("--tiles", help="Tiles file (default: the configured user's tiles.json)")
+    parser.add_argument("--tiles", help=f"Tiles file (default: {TILES_FILE})")
     args = parser.parse_args(argv)
 
     config = load_config(args.config)
-    store = TilesStore(args.tiles or default_tiles_path(config))
+    store = TilesStore(args.tiles or TILES_FILE)
     error = ""
     try:
         tiles = load_tiles(store)

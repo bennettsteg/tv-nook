@@ -15,7 +15,6 @@ from tvnook.launcher_model import (
     HINT,
     LauncherModel,
     columns_for_width,
-    default_tiles_path,
     load_tiles,
     tile_look,
 )
@@ -191,11 +190,6 @@ def test_the_hint_bar_names_only_the_keys_that_work():
 
 
 # --- loading the Tiles ---------------------------------------------------------
-
-
-def test_the_tiles_file_lives_in_the_configured_users_config_folder():
-    assert default_tiles_path(Config(user="tv")) == "/home/tv/.config/tv-nook/tiles.json"
-    assert default_tiles_path(Config(user="bob")) == "/home/bob/.config/tv-nook/tiles.json"
 
 
 def test_first_run_shows_the_presets_and_keeps_them_in_the_users_file(tmp_path):

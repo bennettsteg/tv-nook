@@ -39,11 +39,6 @@ def tile_look(tile):
     return TileLook(letter, PALETTE[digest[0] % len(PALETTE)])
 
 
-def default_tiles_path(config):
-    """Where the configured user's Tiles file lives, next to the shared browser data."""
-    return f"/home/{config.user}/.config/tv-nook/tiles.json"
-
-
 def load_tiles(store):
     """The Tiles to show. On first run the Presets are copied into the user's own file.
 
