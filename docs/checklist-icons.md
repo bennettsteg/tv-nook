@@ -2,8 +2,10 @@
 
 Steps 1 to 3 run anywhere, including plain Windows. Steps 4 to 12 need the real machine (the LXC
 or bare metal) with Sway running as the `tv` user, internet access for steps 5 to 9, and the system
-packages `python3-gi` and `gir1.2-gtk-4.0`. Steps 7 to 9 and 11 need the Add/Edit dialog from the
-Tile add/edit/remove ticket; until it has landed, use the Python one-liner given in step 5.
+packages `python3-gi` and `gir1.2-gtk-4.0`. Adding, editing and removing Tiles can be done in the
+Launcher's own dialogs (the "+ Add Tile" cell, the Menu key); the Python one-liner in step 5 is
+the same thing without the window. While a Tile is saved the Launcher waits for its icon search
+(at most about 10 seconds, usually well under one): that wait is expected.
 
 1. `pytest` and `ruff check .` finish with no failures.
 2. `pytest launcher/tests/test_icons.py launcher/tests/test_icons_http.py launcher/tests/test_icons_tiles.py`

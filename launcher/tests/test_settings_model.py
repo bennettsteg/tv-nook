@@ -1,0 +1,297 @@
+"""Tests for the Settings pages' logic: what shows, what each key does.
+
+Seam: the SettingsModel's public interface. Key names go in (the same names GTK
+reports: "Up", "Return", ...); what comes out is the title, the rows (label and
+value text), the selection, the message line, whether Settings is still open, and
+the exact `wpctl` argument lists issued through a FakeRunner with canned PipeWire
+output. No GTK and no PipeWire are involved.
+"""
+
+import pytest
+
+from pipewire_dump import HDMI, PW_DUMP, SPEAKERS, dump, sink
+from tvnook.fake_runner import FakeRunner
+from tvnook.settings_model import SettingsModel
+from tvnook.sound import Sound
+
+SINK = "@DEFAULT_AUDIO_SINK@"
+GET_VOLUME = ["wpctl", "get-volume", SINK]
+TWO_OUTPUTS = dump(
+    sink(50, HDMI, "HDMI / DisplayPort"),
+    sink(51, SPEAKERS, "Built-in Speakers"),
+    default=HDMI,
+)
+
+
+def make(*, volume="Volume: 0.50\n", outputs=TWO_OUTPUTS):
+    # `volume` and `outputs` may be lists: replies are played in order, one per read.
+    fake = FakeRunner()
+    for text in [outputs] if isinstance(outputs, str) else outputs:
+        fake.answer(PW_DUMP, stdout=text)
+    for text in [volume] if isinstance(volume, str) else volume:
+        fake.answer(GET_VOLUME, stdout=text)
+    model = SettingsModel(Sound(run=fake.run))
+    model.open()
+    return model, fake
+
+
+def labels(model):
+    return [row.label for row in model.rows]
+
+
+def values(model):
+    return {row.label: row.value for row in model.rows}
+
+
+def press(model, *keys):
+    for key in keys:
+        model.press(key)
+
+
+def to_sound(model):
+    press(model, "Return")  # the menu's only choice
+
+
+def test_settings_opens_on_a_menu_with_sound_and_back():
+    model, fake = make()
+
+    assert model.is_open
+    assert model.title == "Settings"
+    assert labels(model) == ["Sound", "Back"]
+    assert model.selected == 0
+    assert fake.calls == []  # nothing is read until Sound is opened
+
+
+def test_the_sound_page_lists_volume_mute_every_output_and_back():
+    model, fake = make()
+
+    to_sound(model)
+
+    assert model.title == "Sound"
+    assert labels(model) == [
+        "Volume",
+        "Mute",
+        "HDMI / DisplayPort",
+        "Built-in Speakers",
+        "Back",
+    ]
+    assert values(model) == {
+        "Volume": "50%",
+        "Mute": "Off",
+        "HDMI / DisplayPort": "Default",
+        "Built-in Speakers": "",
+        "Back": "",
+    }
+    assert sorted(fake.calls) == sorted([PW_DUMP, GET_VOLUME])  # each read once, any order
+
+
+def test_a_muted_default_output_shows_mute_on():
+    model, _ = make(volume="Volume: 0.30 [MUTED]\n")
+
+    to_sound(model)
+
+    assert values(model)["Mute"] == "On"
+    assert values(model)["Volume"] == "30%"
+
+
+def test_the_selection_moves_with_up_and_down_and_stops_at_the_edges():
+    model, _ = make()
+    to_sound(model)
+
+    press(model, "Up")
+    assert model.selected == 0
+    press(model, "Down", "Down", "Down")
+    assert model.selected == 3
+    press(model, "Down", "Down", "Down", "Down")
+    assert model.selected == 4  # Back, the last row
+    press(model, "Up")
+    assert model.selected == 3
+
+
+def test_right_and_left_on_the_volume_row_raise_and_lower_the_volume():
+    model, fake = make()
+    to_sound(model)
+    fake.calls.clear()
+
+    press(model, "Right")
+    press(model, "Left")
+
+    assert [c for c in fake.calls if c[:2] == ["wpctl", "set-volume"]] == [
+        ["wpctl", "set-volume", "-l", "1.0", SINK, "5%+"],
+        ["wpctl", "set-volume", "-l", "1.0", SINK, "5%-"],
+    ]
+
+
+def test_the_volume_row_shows_the_new_level_after_a_change():
+    model, _ = make(volume=["Volume: 0.50\n", "Volume: 0.55\n"])
+    to_sound(model)
+
+    press(model, "Right")
+
+    assert values(model)["Volume"] == "55%"
+
+
+def test_left_and_right_do_nothing_on_other_rows():
+    model, fake = make()
+    to_sound(model)
+    press(model, "Down", "Down")  # on an output
+    fake.calls.clear()
+
+    press(model, "Left", "Right")
+
+    assert fake.calls == []
+
+
+def test_enter_on_the_mute_row_toggles_mute_and_shows_it():
+    model, fake = make(volume=["Volume: 0.50\n", "Volume: 0.50 [MUTED]\n"])
+    to_sound(model)
+    press(model, "Down")
+
+    press(model, "Return")
+
+    assert ["wpctl", "set-mute", SINK, "toggle"] in fake.calls
+    assert values(model)["Mute"] == "On"
+
+
+def test_enter_on_an_output_makes_it_the_default():
+    speakers_default = dump(
+        sink(50, HDMI, "HDMI / DisplayPort"),
+        sink(51, SPEAKERS, "Built-in Speakers"),
+        default=SPEAKERS,
+    )
+    model, fake = make(outputs=[TWO_OUTPUTS, speakers_default])
+    to_sound(model)
+    press(model, "Down", "Down", "Down")  # Built-in Speakers
+
+    press(model, "Return")
+
+    assert ["wpctl", "set-default", "51"] in fake.calls
+    assert values(model)["Built-in Speakers"] == "Default"
+    assert values(model)["HDMI / DisplayPort"] == ""
+    assert model.selected == 3  # the highlight stays where it was
+
+
+def test_a_failing_command_shows_a_message_that_the_next_key_clears():
+    model, fake = make()
+    to_sound(model)
+    press(model, "Down")
+    fake.answer(["wpctl", "set-mute", SINK, "toggle"], stderr="no server\n", returncode=1)
+
+    press(model, "Return")
+    assert "no server" in model.message
+    assert model.is_open
+
+    press(model, "Up")
+    assert model.message == ""
+
+
+def test_pipewire_not_running_shows_a_message_not_a_crash():
+    fake = FakeRunner()
+    fake.answer(PW_DUMP, stderr="Host is down\n", returncode=1)
+    fake.answer(GET_VOLUME, stderr="Host is down\n", returncode=1)
+    model = SettingsModel(Sound(run=fake.run))
+    model.open()
+
+    to_sound(model)
+
+    assert "Host is down" in model.message
+    assert labels(model)[-1] == "Back"  # there is still a way out
+    assert values(model)["Volume"] == "unknown"
+
+
+def test_an_unreadable_volume_line_shows_unknown():
+    model, _ = make(volume="garbage")
+
+    to_sound(model)
+
+    assert values(model)["Volume"] == "unknown"
+
+
+def test_a_machine_with_no_outputs_still_shows_the_page():
+    model, _ = make(outputs="[]")
+
+    to_sound(model)
+
+    assert labels(model) == ["Volume", "Mute", "Back"]
+
+
+def test_escape_goes_back_from_the_page_then_closes_settings():
+    model, _ = make()
+    to_sound(model)
+
+    press(model, "Escape")
+    assert model.is_open
+    assert model.title == "Settings"
+
+    press(model, "Escape")
+    assert not model.is_open
+
+
+def test_the_back_row_does_the_same_as_escape():
+    model, _ = make()
+    to_sound(model)
+    press(model, "Down", "Down", "Down", "Down", "Return")
+    assert model.title == "Settings"
+
+    press(model, "Down", "Return")  # menu: Sound, Back
+    assert not model.is_open
+
+
+def test_going_back_to_the_menu_puts_the_highlight_on_sound():
+    model, _ = make()
+    to_sound(model)
+    press(model, "Down", "Down")
+
+    press(model, "Escape")
+
+    assert model.selected == 0
+
+
+def test_reopening_settings_starts_at_the_menu_again():
+    model, _ = make()
+    to_sound(model)
+    press(model, "Escape", "Escape")
+
+    model.open()
+
+    assert model.is_open
+    assert model.title == "Settings"
+    assert model.message == ""
+
+
+def test_keys_that_do_nothing_change_nothing_and_run_nothing():
+    model, fake = make()
+    to_sound(model)
+    fake.calls.clear()
+
+    press(model, "Home", "Tab", "a", "F2", "")
+
+    assert fake.calls == []
+    assert model.selected == 0
+    assert model.is_open
+
+
+def test_a_click_activates_the_row_and_hover_only_selects_it():
+    model, fake = make()
+    to_sound(model)
+    fake.calls.clear()
+
+    model.hover(3)
+    assert model.selected == 3
+    assert fake.calls == []
+
+    model.click(3)
+    assert ["wpctl", "set-default", "51"] in fake.calls
+
+
+@pytest.mark.parametrize("index", [-1, 99])
+def test_hover_and_click_outside_the_rows_are_ignored(index):
+    model, fake = make()
+    to_sound(model)
+    fake.calls.clear()
+
+    model.hover(index)
+    model.click(index)
+
+    assert model.selected == 0
+    assert fake.calls == []

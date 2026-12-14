@@ -14,7 +14,7 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `tiles.py` | The Tiles store. Reads and writes the user's Tiles file (atomic write), validates a Tile (name, URL, Extra allowed domains), generates the permanent Tile id, copies the Presets on first run, builds the Allowlist from all Tiles, and runs add/edit/remove as transactions with the Policy step. |
 | `presets.py` | The four Presets (YouTube, Netflix, Twitch, Prime Video) and the single TODO about their Extra allowed domains. |
 | `atomicfile.py` | `write_atomic()`: write a temporary file next to the target, flush it, rename it over the target. Used for the Tiles file and the generated Policy. |
-| `paths.py` | The fixed file locations (Tiles file, base Policy, generated Policy, helper). Plain constants, never read from config or environment. |
+| `paths.py` | The fixed file locations (Tiles file, base Policy, generated Policy, helper, respawn loop). Plain constants, never read from config or environment. |
 | `policy.py` | The Policy builder: static base Policy + Tiles -> Policy dict. Also holds the two open-question TODOs of this phase. |
 | `helper.py` | The root Policy helper: its entry point `main()` and `rebuild_policy()`. |
 | `apply.py` | `sudo_policy_step(run)`: the Policy step the Launcher hands to `TilesStore`; runs the helper through `sudo -n`. |
@@ -22,12 +22,34 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `runner.py` | The subprocess boundary: `run(args)` is the only way any code starts an external command. |
 | `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. |
 | `browser.py` | The Browser: builds the Brave launch command, checks for a stale browser, closes gracefully then force-kills. Holds the two open-question TODOs. |
-| `sway.py` | Sway: lists windows, closes a window, enforces "at most one App" and watches for new windows, all through `swaymsg` via the runner. Holds the window-identifier TODO. |
+| `sway.py` | Sway: lists windows, closes a window, enforces "at most one App" and watches for new windows, all through `swaymsg` via the runner. `python3 -m tvnook.sway` runs the watcher in the session. Holds the window-identifier TODO. |
+| `remote.py` | The remote setup (`python3 -m tvnook.remote`): turns the vendor and product ids from the config file (hex) into Sway's decimal input identifier and enables the remote's inputs. |
 | `home.py` | The Home command (`python3 -m tvnook.home`): closes every non-Launcher window, waits, then force-kills Brave. |
 | `close.py` | The Close command (`python3 -m tvnook.close`): closes the focused window gracefully, never the Launcher. |
 | `icons.py` | Tile icons: `http_fetch` (the one place that touches the network: timeout, size cap, same host only), `IconStore` (finds the largest icon on the Tile's own site, falls back to `/favicon.ico`, stores one file per Tile id, knows the Presets' bundled icons). See "Icons" below. |
 | `launcher_model.py` | The Launcher's logic with no GTK: which Tile is selected, what Enter and a click launch, how a Tile without an icon looks, how many columns fit, the hint text, loading the Tiles (Presets on first run). Fully tested. |
+| `tile_editor.py` | Add Tile, Edit and Remove without GTK: the dialogs' state (`TileForm`, `ChoiceDialog`), what each key does in them, and saving through the `TilesStore` transactions. Fully tested. |
+| `launcher_dialogs.py` | The GTK 4 widgets that draw those dialogs over the Launcher window. Thin; not automatically tested (see `docs/checklist-phase-4-tiles.md`). |
 | `launcher.py` | The Launcher window itself (GTK 4). Thin: draws what the model says and forwards keys, clicks and pointer movement to it. Not automatically tested; see `docs/checklist-phase-3-launcher.md`. |
+| `sound.py` | Sound: lists the sound outputs from the read-only `pw-dump` JSON (parsed defensively: anything missing or odd is skipped, never raised) and uses `wpctl` for the default output, volume (5% steps, capped at 100%) and mute, all through the injected runner. Raises `SoundError` with a message for the viewer. |
+| `settings_model.py` | The Settings pages' logic with no GTK: a menu (Sound, Back) and the Sound page (Volume, Mute, one row per output, Back); what each key, click and hover does; the message line. Fully tested. |
+| `settings_view.py` | The GTK 4 widgets for Settings: the top bar's Settings button and the page view. Thin; hand-checked with `docs/checklist-settings-sound.md`. |
+
+## Settings and Sound
+
+The Settings button sits in a top bar above the grid. `LauncherModel` highlights it when Up is pressed
+on the first row of Tiles (it remembers the Tile and Down goes back to it), and Enter or a click opens
+Settings. While Settings is open every key goes to `SettingsModel` and the grid ignores keys, clicks and
+hovers. Escape (or BackSpace) goes back one level; every page also ends in a Back row for the touchpad.
+`LauncherModel` only has a button if it is given a `SettingsModel`, so tests of the grid alone are
+unchanged.
+
+Sound state is never cached: after every change the page reads `wpctl get-volume` and `pw-dump` again,
+so it shows what the system really has, also when a command failed. The default output is read from the
+`default` metadata object of the dump (`default.audio.sink`, else `default.configured.audio.sink`);
+without it no output is marked. Volume is changed only on the default output
+(`@DEFAULT_AUDIO_SINK@`); choosing an output uses its PipeWire node id, checked to be a plain integer.
+Volume has no touchpad control yet (Left and Right on the Volume row, for the remote).
 
 ## The Tiles-to-Policy path (ADR-0003)
 
@@ -246,14 +268,21 @@ most about 3 s plus the Browser's 5 s before the kill.
 one `swaymsg [con_id=N] kill`, and does nothing if the focused window is the Launcher or nothing is
 focused. It never force-kills anything: use Home for that.
 
-Both commands print a message on stderr and exit 1 on a Sway, Browser or config error, and exit 0
-otherwise. Sway key bindings (a later ticket) look like:
+**The watcher** (`python3 -m tvnook.sway`, `main()`): runs `Sway.watch()` against the Tiles file
+(`--tiles` overrides it), so a Tile added or removed while it runs counts. With no Tiles file yet
+the Presets decide. An unreadable Tiles file ends the watcher with a message and exit 1 instead of
+meaning "no Tiles", which would close every App; the respawn loop starts it again. Windows with
+the app id `DEBUG_TERMINAL_APP_ID` (`tv-nook-debug`, the debug terminal) are never closed by the
+one-App rule, just like the Launcher, and they do not count as the App. Home and Close treat the
+terminal like any other non-Launcher window.
 
-```
-bindsym XF86HomePage exec python3 -m tvnook.home
-bindsym Super+Escape exec python3 -m tvnook.home
-bindsym <close key> exec python3 -m tvnook.close
-```
+**The remote** (`python3 -m tvnook.remote`, `remote.py`): Sway's config cannot read `tv-nook.conf`
+and names inputs `<vendor>:<product>:<name>` with decimal ids, so this converts the hex ids, lists
+Sway's inputs and runs `swaymsg input <id> events enabled` for each match. No ids in the config
+means it does nothing; a remote that is not plugged in is a message, not an error.
+
+Home and Close print a message on stderr and exit 1 on a Sway, Browser or config error, and exit 0
+otherwise. The key bindings are in `config/sway.conf` (see `config/README.md`).
 
 ### Open questions
 
@@ -273,8 +302,9 @@ The Launcher is split so that nearly everything can be tested without GTK.
 * `press(key)` takes a GTK key name. `Left`/`Right` move by one Tile, `Up`/`Down` by one row; the
   selection stops at the edges (no wrap-around), and `Down` from the row above a shorter last row
   lands on the last Tile. `Return` and `KP_Enter` open the selected Tile's App with
-  `Browser.launch(tile id, url)`. **Every other key, Escape included, does nothing**, so nothing
-  harmful can happen on the grid. Home is handled by Sway, not by the Launcher.
+  `Browser.launch(tile id, url)`. **Every other key, Escape included, does nothing on the grid**
+  (except `Menu` and `F2`, see below), so nothing harmful can happen. Home is handled by Sway, not
+  by the Launcher.
 * `click(index)` selects and opens a Tile (a touchpad tap arrives as a click). `hover(index)` only
   selects it. Both ignore an index that is not a Tile.
 * If the Browser refuses (`BrowserError`, for example it cannot read the process list) the text goes
@@ -299,9 +329,12 @@ and the one-App rule would treat the Launcher as an extra window and close it. G
 name as an application id (it needs a dot), so the window sets it as the program name instead
 (`GLib.set_prgname`) and the application has no id; this is checked in the manual checklist.
 Start it in the Sway session with `python3 -m tvnook.launcher`; `--config`, `--tiles`,
-`--icons-dir` and `--bundled-icons` point it at other files for trying it out. Each cell asks
-`IconStore.path_for(tile)` for the Tile's icon and draws it in the 200 px square; if there is none, or the
-file cannot be decoded, it draws the letter square instead.
+`--icons-dir` and `--bundled-icons` point it at other files for trying it out. `config/sway.conf`
+does this through the respawn loop.
+The window background is a see-through dark (`rgba(16, 21, 27, 0.6)`) so Sway's wallpaper shows
+behind the Tiles; the text stays readable on it. Each cell asks `IconStore.path_for(tile)` for the
+Tile's icon and draws it in the 200 px square; if there is none, or the file cannot be decoded,
+it draws the letter square instead.
 
 **Where the Tiles file lives** is `paths.TILES_FILE` (`/var/lib/tv-nook/tiles.json`), the fixed path
 the root Policy helper reads. The Launcher only reads it and, on first run, copies the Presets into
@@ -309,8 +342,42 @@ it; the folder must be writable by the `tv` user (a packaging ticket). `--tiles`
 for trying the Launcher out. First run does not run the Policy step: install and upgrade already
 build the Policy from the Presets when there is no Tiles file.
 
-Not built here (later tickets): the "+ Add Tile" cell, the Settings button, the Edit/Remove menu,
-the wallpaper.
+### Add, edit and remove Tiles (`tile_editor.py`, `launcher_dialogs.py`)
+
+`LauncherModel(tiles, browser, columns, editor=None)` takes an optional `TileEditor(store)`. With an
+editor the grid has one more cell after the last Tile, "+ Add Tile" (`add_index`, `cell_count`);
+arrows reach it like any Tile. Without one (the Tiles file could not be read) there are no editing
+keys and no Add cell, so a broken Tiles file is never overwritten.
+
+* Enter or a click on the Add cell opens the **Add Tile** dialog: name, URL, Extra allowed domains
+  (separated by commas or spaces).
+* `Menu` key, `F2`, or a right-click (`context(index)`) on a Tile opens a menu with **Edit** and
+  **Remove**. Edit reuses the dialog filled in; it calls `TilesStore.edit`, which never changes the
+  Tile id, so a rename keeps the Profile (logins). Two Tiles with the same name get ids `same` and
+  `same-2` and both work.
+* Remove asks **Remove, keep logins** (selected by default), **Remove and delete logins** or
+  **Cancel**.
+* Saving (`model.submit_form`) runs the add/edit/remove transaction with the Policy step. A rejected
+  URL, an empty name or a failed Policy step keeps the dialog open with a message in `dialog.error`
+  and the previous Tiles file byte for byte. URL rules are the ones in `domains.py` (http/https only,
+  a real hostname, no credentials, no `file:`; IPv4 with a port and `.lan`/`.local` names are
+  accepted). A file-system error while saving is shown the same way.
+* `Escape` closes any dialog or menu. While a dialog is open the grid is inert (arrows move inside
+  the menu, clicks and hover behind it are ignored). While the form is open (`model.typing`) the
+  window passes every key except Escape on to the text fields.
+* Reordering Tiles is not supported.
+
+After a save the model reloads the Tiles from the store, bumps `revision` (the window redraws the
+grid when it changes) and selects the added or edited Tile, or the neighbour of a removed one.
+
+The dialogs are widgets laid over the Launcher window (a `Gtk.Overlay`), not extra windows: a second
+toplevel would count as a second App for Sway's one-App rule.
+
+**Wiring.** `launcher.main()` builds the one `TilesStore(TILES_FILE, apply_policy=sudo_policy_step(runner.run),
+browser_data_dir=default_data_dir(config))` (the wiring the Policy ticket left open) and hands it to a
+`TileEditor`. First run still copies the Presets without running the Policy step. With
+`--tiles` pointing at a scratch file on a machine without the sudoers rule, saving shows the
+"Policy could not be applied" error, which is the intended behaviour.
 
 ## Icons (`icons.py`)
 
