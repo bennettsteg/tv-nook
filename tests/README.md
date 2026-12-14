@@ -15,6 +15,7 @@ Run everything with `pytest` from the repo root (see the root README for setup).
 | `test_sway.py` | Sway through a `FakeRunner` and a canned window tree: window listing (tiled, floating, nested, XWayland), exact `kill` arguments, the Launcher refused, the one-App rule (popups, non-Brave windows, removed Tiles, oldest App kept), the event subscription and the watch loop. |
 | `test_home.py` | Home: only the Launcher means no action beyond the tree lookup; extra windows closed, Launcher never; force-kill only after the timeout; a lingering Brave cleaned up; pressing twice is harmless; no shell; exit codes. |
 | `test_close.py` | Close: only the focused window is closed, never the Launcher, nothing focused means nothing happens; exit codes. |
+| `test_launcher_model.py` | The Launcher's logic through key names, with a real Browser on a `FakeRunner`: arrows move the selection (edges, short last row, no Tiles), Enter/click open the right Tile with the exact launch arguments, Escape and other keys do nothing, a failed launch becomes a message, the letter-on-colour look, column count, hint text, and loading the Tiles (Presets on first run, own Tiles win later, unreadable file left untouched). No GTK. |
 
 The three symlink tests in `test_policy_helper.py` skip themselves on a machine that cannot create
 symlinks (plain Windows without Developer Mode). Run the suite once on Linux or WSL to see them pass.
