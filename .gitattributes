@@ -1,0 +1,3 @@
+# Files read by a Linux shell must keep Unix line endings even when checked out on Windows.
+*.conf text eol=lf
+*.sh text eol=lf

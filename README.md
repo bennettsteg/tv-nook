@@ -7,6 +7,7 @@ Every folder has a README that explains each file in it.
 | Item | What it is |
 | --- | --- |
 | `src/` | The Python code (`src/tvnook`). |
+| `config/` | Settings installed for the owner to edit (`tv-nook.conf`, a conffile). |
 | `tests/` | pytest tests. |
 | `docs/` | Decisions (`adr/`), agent settings (`agents/`) and manual checklists. |
 | `GLOSSARY.md` | The project vocabulary: Tile, Preset, App, Launcher, Home, Allowlist and so on. |
