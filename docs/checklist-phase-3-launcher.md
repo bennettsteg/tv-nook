@@ -12,8 +12,9 @@ or bare metal) with Sway running as the `tv` user, Brave installed, and the syst
    as root and `chown tv` it, or start with `--tiles ~/tiles.json`) and holds the four Presets; the grid shows YouTube,
    Netflix, Twitch and Prime Video, each a coloured square with its first letter and its name
    underneath, readable from the sofa distance.
-5. The bottom line shows the hint (`Arrow keys: move  Enter: open  Click: open`) and nothing else
-   claims a key that does nothing.
+5. The bottom line shows the hint (`Arrow keys: move  Enter: open  Click: open`, followed by
+   `Menu or F2: edit or remove` once Tile editing is installed) and nothing else claims a key that
+   does nothing.
 6. The first Tile starts highlighted. Right, Left, Down and Up move the highlight; it stops at the
    edges and never wraps. With a last row shorter than the others, Down lands on its last Tile.
 7. Press Enter on Netflix: it opens as a fullscreen Brave App. (Leave it with the Home key once the
