@@ -6,3 +6,4 @@
 | `agents/` | Settings for the AI agent skills used on this repo (issue tracker, labels, domain docs). |
 | `checklist-phase-1.md` | The short manual checklist for phase 1 (Tiles, Domains and Presets). |
 | `checklist-phase-2-browser.md` | The short manual checklist for the configuration and Browser phase (config file, runner, launch and close an App). |
+| `checklist-sway-home-close.md` | The short manual checklist for Sway window control and the Home and Close commands. |
