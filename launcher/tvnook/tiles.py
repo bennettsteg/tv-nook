@@ -40,11 +40,17 @@ class TilesStore:
 
     `browser_data_dir` (optional) is Brave's data directory. Each Tile's Profile is the
     folder named by its Tile id inside it; it is only needed to delete a Profile.
+
+    `icons` (optional) is an IconStore. After a Tile is saved, add() and edit() ask it to find
+    the Tile's icon on its website (this can take a few seconds: call from a worker thread if
+    a window is waiting), and remove() asks it to delete the icon. An icon problem never
+    stops a Tile being saved.
     """
 
-    def __init__(self, path, apply_policy=None, browser_data_dir=None):
+    def __init__(self, path, apply_policy=None, browser_data_dir=None, icons=None):
         self.path = Path(path)
         self._apply_policy = apply_policy
+        self._icons = icons
         self._browser_data_dir = None if browser_data_dir is None else Path(browser_data_dir)
 
     # --- reading -----------------------------------------------------------
@@ -80,12 +86,15 @@ class TilesStore:
             "allow": _clean_allow(allow),
         }
         self._commit([*tiles, tile])
+        if self._icons is not None:
+            self._icons.refresh(tile)
         return tile
 
     def edit(self, tile_id, name=None, url=None, allow=None):
         """Change a Tile's name, URL or Extra allowed domains. Its id never changes."""
         tiles = self.load()
         tile = _find(tiles, tile_id)
+        old_url = tile["url"]
         changes = {}
         if name is not None:
             changes["name"] = _clean_name(name)
@@ -95,6 +104,12 @@ class TilesStore:
             changes["allow"] = _clean_allow(allow)
         tile.update(changes)  # only reached when every change validated
         self._commit(tiles)
+        # A new address means a new site, so look for its icon; a rename keeps the icon it has,
+        # unless it has none yet (the site may have been unreachable last time).
+        if self._icons is not None and (
+            tile["url"] != old_url or self._icons.path_for(tile) is None
+        ):
+            self._icons.refresh(tile)
         return tile
 
     def remove(self, tile_id, delete_profile=False):
@@ -104,6 +119,8 @@ class TilesStore:
         if delete_profile and self._browser_data_dir is None:
             raise TilesError("Cannot delete the Profile: the browser data directory is unknown.")
         self._commit(tiles)
+        if self._icons is not None:
+            self._icons.remove(tile_id)
         if delete_profile:  # only after the Tile is really gone
             self._delete_profile(tile_id)
 

@@ -8,7 +8,7 @@ Every folder has a README that explains each file in it.
 | --- | --- |
 | `launcher/` | The Python code (`launcher/tvnook`), its tests (`launcher/tests`) and the installed entry-point scripts (`launcher/scripts`). |
 | `config/` | Settings installed for the owner to edit (`tv-nook.conf` and the Sway session `sway.conf`, both conffiles). |
-| `data/` | Static data files the package installs: the base Policy, the sudoers rule and the wallpaper. |
+| `data/` | Static data files the package installs: the base Policy, the sudoers rule, the wallpaper and the Presets' icons. |
 | `docs/` | Decisions (`adr/`), agent settings (`agents/`) and manual checklists. |
 | `GLOSSARY.md` | The project vocabulary: Tile, Preset, App, Launcher, Home, Allowlist and so on. |
 | `CLAUDE.md` | Pointers for AI agents working on the repo. |

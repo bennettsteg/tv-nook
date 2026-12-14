@@ -5,6 +5,7 @@ Data files the package will install on the target machine. They are not Python c
 | Folder | What it holds | Installed as |
 | --- | --- | --- |
 | `policy/` | The static base Policy for Brave. | `/usr/share/tv-nook/policy-base.json` |
+| `icons/` | The Presets' icons (PNG) and the script that draws them. | `/usr/share/tv-nook/icons/<Tile id>.png` |
 | `sudoers/` | The sudoers rule that lets the `tv` user run the Policy helper. | `/etc/sudoers.d/tv-nook` (mode 0440) |
 | `wallpaper/` | The wallpaper Sway shows behind the Tiles. | `/usr/share/tv-nook/wallpaper.png` |
 
