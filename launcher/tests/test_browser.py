@@ -107,6 +107,21 @@ def test_the_default_data_dir_belongs_to_the_configured_user():
     assert default_data_dir(Config(user="kiosk")) == "/home/kiosk/.config/tv-nook/browser"
 
 
+def test_the_data_dir_is_in_the_users_real_home_when_it_is_not_under_home():
+    # An existing user can have any home (the setup command reads it with getent too).
+    homes = {"kiosk": "/srv/kiosk"}
+
+    path = default_data_dir(Config(user="kiosk"), home_of=homes.get)
+
+    assert path == "/srv/kiosk/.config/tv-nook/browser"
+
+
+def test_an_unknown_user_falls_back_to_slash_home_slash_user():
+    assert default_data_dir(Config(user="kiosk"), home_of=lambda _user: None) == (
+        "/home/kiosk/.config/tv-nook/browser"
+    )
+
+
 # --- launching ------------------------------------------------------------
 
 

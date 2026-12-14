@@ -9,7 +9,7 @@ import sys
 import pytest
 
 from tvnook.fake_runner import FakeRunner
-from tvnook.runner import Result, run
+from tvnook.runner import NOT_FOUND, Result, describe_failure, run
 
 
 def test_run_returns_exit_code_and_output():
@@ -44,7 +44,7 @@ def test_shell_characters_are_passed_through_as_plain_text():
 def test_a_missing_program_is_a_result_not_a_crash():
     result = run(["tv-nook-no-such-program"])
 
-    assert result.returncode == 127
+    assert result.returncode == NOT_FOUND
 
 
 def test_background_run_returns_without_waiting():
@@ -77,3 +77,14 @@ def test_fake_runner_plays_canned_answers_in_order_then_repeats_the_last():
 def test_fake_runner_refuses_a_shell_string_like_the_real_one():
     with pytest.raises(TypeError):
         FakeRunner().run("ps -e")
+
+
+def test_describe_failure_names_what_failed_and_adds_the_first_line_of_stderr():
+    result = Result(1, "", "\nError: no such device\nsecond line\n")
+
+    assert describe_failure("Cannot do it", result) == "Cannot do it: Error: no such device"
+
+
+def test_describe_failure_without_stderr_is_just_what_failed():
+    assert describe_failure("Cannot do it", Result(1)) == "Cannot do it"
+    assert describe_failure("Cannot do it", Result(1, "out", "  \n")) == "Cannot do it"

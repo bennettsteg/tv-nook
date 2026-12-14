@@ -1,11 +1,11 @@
 # TV Nook
 
-A self-hosted, browser-only alternative to smart-TV platforms. The machine boots into a home screen of Tiles; each Tile opens a website fullscreen as an App.
+A self-hosted, browser-only alternative to smart-TV platforms. The machine boots into the Launcher, a grid of Tiles; each Tile opens a website fullscreen as an App.
 
 ## Language
 
 **Tile**:
-A saved entry on the home screen: a name, a URL, an icon and optional Extra allowed domains. Has a permanent Tile id.
+A saved entry in the Launcher: a name, a URL, an icon and optional Extra allowed domains. Has a permanent Tile id.
 _Avoid_: Site, shortcut, app, bookmark
 
 **Tile id**:
@@ -27,6 +27,10 @@ _Avoid_: Home screen (when meaning the program), dashboard, menu
 **Home**:
 The state where only the Launcher is showing, and the action (key) that gets you there by closing the running App.
 _Avoid_: Back, minimise, background
+
+**Setup Profile**:
+The one Profile that belongs to no Tile, named `_setup` (a name no Tile id can have). Browser setup opens the browser's own settings page in it, once, to switch Widevine on for the shared browser data directory.
+_Avoid_: Setup Tile, admin Profile
 
 **Profile**:
 The separate browser identity (cookies, logins) belonging to one Tile, named by its Tile id.

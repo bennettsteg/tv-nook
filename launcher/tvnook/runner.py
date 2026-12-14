@@ -22,6 +22,12 @@ class Result:
     stderr: str = ""
 
 
+def describe_failure(what, result):
+    """A message for a command that failed: `what` plus the first line of its stderr, if any."""
+    detail = (result.stderr or "").strip().splitlines()
+    return f"{what}: {detail[0]}" if detail else what
+
+
 def check_args(args):
     """Refuse anything that is not a non-empty list of strings."""
     if isinstance(args, (str, bytes)) or not isinstance(args, (list, tuple)):

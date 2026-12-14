@@ -14,6 +14,7 @@ import sys
 
 from tvnook import runner
 from tvnook.config import DEFAULT_PATH, ConfigError, load_config
+from tvnook.runner import describe_failure
 
 GET_INPUTS = ["swaymsg", "-t", "get_inputs", "-r"]
 
@@ -36,7 +37,7 @@ def apply_remote(config, run=runner.run):
         return []
     result = run(GET_INPUTS, timeout=10)
     if result.returncode != 0:
-        raise RemoteError(f"Could not ask Sway for its inputs: {result.stderr.strip()}")
+        raise RemoteError(describe_failure("Could not ask Sway for its inputs", result))
     try:
         found = [item["identifier"] for item in json.loads(result.stdout)]
     except (ValueError, TypeError, KeyError):
@@ -45,7 +46,7 @@ def apply_remote(config, run=runner.run):
     for identifier in mine:
         result = run(["swaymsg", "input", identifier, "events", "enabled"], timeout=10)
         if result.returncode != 0:
-            raise RemoteError(f"Could not enable input {identifier}: {result.stderr.strip()}")
+            raise RemoteError(describe_failure(f"Could not enable input {identifier}", result))
     return mine
 
 

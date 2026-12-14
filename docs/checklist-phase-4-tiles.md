@@ -41,3 +41,8 @@ and the touchpad.
     "+ Add Tile" cell, and the file is unchanged. Restore it.
 13. Open an App from a Tile and press Home: the Launcher comes back and none of the dialogs left a
     second window behind (`swaymsg -t get_tree` shows only the Launcher).
+14. Saving does not freeze the window. Add a Tile whose address is slow or unreachable (for example
+    `http://10.255.255.1`): after Save the message line shows "Saving the Tile..." and the window
+    keeps redrawing, keys and clicks do nothing, and within about 10 seconds the Tile appears (with
+    a letter square instead of an icon) and the keys work again. (This is the only part of the
+    background worker that cannot be tested without GTK: `GLib.idle_add` hands the result back.)

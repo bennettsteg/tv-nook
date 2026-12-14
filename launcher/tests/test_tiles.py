@@ -6,6 +6,7 @@ and reads back the Tiles and the Allowlist they produce.
 """
 
 import pytest
+from tldextract.tldextract import ExtractResult
 
 from tvnook.tiles import TilesError, TilesStore
 
@@ -49,6 +50,24 @@ def test_public_host_contributes_its_registrable_domain(blank):
     blank.add("BBC", "https://www.bbc.co.uk/iplayer")
 
     assert "bbc.co.uk" in blank.allowlist()
+
+
+def test_registrable_domain_works_on_tldextract_releases_before_5_3(blank, monkeypatch):
+    # top_domain_under_public_suffix only exists from tldextract 5.3; Ubuntu may ship an older
+    # 5.x, where the same answer is called registered_domain.
+    monkeypatch.delattr(ExtractResult, "top_domain_under_public_suffix")
+    monkeypatch.setattr(
+        ExtractResult,
+        "registered_domain",
+        property(
+            lambda self: f"{self.domain}.{self.suffix}" if self.domain and self.suffix else ""
+        ),
+    )
+
+    blank.add("BBC", "https://www.bbc.co.uk/iplayer")
+    blank.add("Foo", "https://foo.github.io")
+
+    assert blank.allowlist() == ["bbc.co.uk", "foo.github.io"]
 
 
 def test_private_suffix_section_keeps_hosted_sites_apart(blank):

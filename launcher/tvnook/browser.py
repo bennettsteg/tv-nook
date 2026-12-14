@@ -20,6 +20,7 @@ TODO(extra flags): which extra Brave flags give hardware video decoding on the
 
 import re
 import time
+from typing import NamedTuple
 
 from tvnook import runner
 from tvnook.tiles import ID_PATTERN
@@ -37,9 +38,33 @@ class BrowserError(RuntimeError):
     """The Browser could not do what was asked. The message is for the owner."""
 
 
-def default_data_dir(config):
-    """The shared Brave data directory, inside the configured user's home."""
-    return f"/home/{config.user}/.config/tv-nook/browser"
+class Process(NamedTuple):
+    pid: str
+    args: str
+
+
+def system_home_of(user):
+    """The home folder of `user` from the system's user database, or None if it is unknown
+    (no such user, or a system without that database such as Windows, where the tests run)."""
+    try:
+        import pwd
+
+        return pwd.getpwnam(user).pw_dir
+    except (ImportError, KeyError):
+        return None
+
+
+def default_data_dir(config, *, home_of=system_home_of):
+    """The shared Brave data directory, inside the configured user's home.
+
+    The home is the one the system has for the user (an existing user may not live in
+    /home/<user>), the same one tv-nook-setup-hardware reads with getent; /home/<user>
+    where the system does not know the user.
+    """
+    home = home_of(config.user)
+    if not home or not home.startswith("/"):
+        home = f"/home/{config.user}"
+    return f"{home.rstrip('/')}/.config/tv-nook/browser"
 
 
 class Browser:
@@ -122,7 +147,7 @@ class Browser:
         found = self._find()
         if not found:
             return "not running"
-        main = [pid for pid, args in found if "--type=" not in args]
+        main = [process.pid for process in found if "--type=" not in process.args]
         if main:  # helper processes follow their main process; only it gets asked
             self._run(["kill", "-TERM", *main])
             for _ in range(self._attempts):
@@ -130,7 +155,7 @@ class Browser:
                 found = self._find()
                 if not found:
                     return "graceful"
-        killed = self._run(["kill", "-KILL", *[pid for pid, _ in found]])
+        killed = self._run(["kill", "-KILL", *[process.pid for process in found]])
         if killed.returncode != 0 and self._find():
             raise BrowserError("The browser is still running after being force-killed.")
         return "forced"
@@ -138,7 +163,7 @@ class Browser:
     # --- looking -----------------------------------------------------------
 
     def _find(self):
-        """(pid, arguments) of every process started with our data directory."""
+        """A Process (pid, arguments) for every process started with our data directory."""
         listing = self._run(PS, timeout=10)
         if listing.returncode != 0:
             raise BrowserError("Could not read the process list; cannot tell if Brave is running.")
@@ -147,5 +172,5 @@ class Browser:
         for line in listing.stdout.splitlines():
             match = PS_LINE.match(line)
             if match and wanted in match.group(2).split():
-                found.append((match.group(1), match.group(2)))
+                found.append(Process(match.group(1), match.group(2)))
         return found

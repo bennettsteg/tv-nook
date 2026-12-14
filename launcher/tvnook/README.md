@@ -15,12 +15,12 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `presets.py` | The four Presets (YouTube, Netflix, Twitch, Prime Video) and the single TODO about their Extra allowed domains. |
 | `atomicfile.py` | `write_atomic()`: write a temporary file next to the target, flush it, rename it over the target. Used for the Tiles file and the generated Policy. |
 | `paths.py` | The fixed file locations (Tiles file, base Policy, generated Policy, helper, respawn loop). Plain constants, never read from config or environment. |
-| `policy.py` | The Policy builder: static base Policy + Tiles -> Policy dict. Also holds the two open-question TODOs of this phase. |
+| `policy.py` | The Policy builder: static base Policy + Tiles -> Policy dict. Also holds its two open-question TODOs (`policy reload`, `brave:// blocked`). |
 | `helper.py` | The root Policy helper: its entry point `main()` and `rebuild_policy()`. |
 | `apply.py` | `sudo_policy_step(run)`: the Policy step the Launcher hands to `TilesStore`; runs the helper through `sudo -n`. |
 | `config.py` | Reads the one configuration file (`config/tv-nook.conf`) into a `Config`: user, TTY, HDMI card and device, remote ids, extra Brave flags. |
 | `runner.py` | The subprocess boundary: `run(args)` is the only way any code starts an external command. |
-| `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. |
+| `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. It lives in this package, not in `launcher/tests/`, so tests import it as `tvnook.fake_runner`, the same way as every other module; the `.deb` leaves it out. |
 | `browser.py` | The Browser: builds the Brave launch command, checks for a stale browser, closes gracefully then force-kills. Holds the two open-question TODOs. |
 | `sway.py` | Sway: lists windows, closes a window, enforces "at most one App" and watches for new windows, all through `swaymsg` via the runner. `python3 -m tvnook.sway` runs the watcher in the session. Holds the window-identifier TODO. |
 | `remote.py` | The remote setup (`python3 -m tvnook.remote`): turns the vendor and product ids from the config file (hex) into Sway's decimal input identifier and enables the remote's inputs. |
@@ -28,6 +28,7 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `close.py` | The Close command (`python3 -m tvnook.close`): closes the focused window gracefully, never the Launcher. |
 | `icons.py` | Tile icons: `http_fetch` (the one place that touches the network: timeout, size cap, same host only), `IconStore` (finds the largest icon on the Tile's own site, falls back to `/favicon.ico`, stores one file per Tile id, knows the Presets' bundled icons). See "Icons" below. |
 | `launcher_model.py` | The Launcher's logic with no GTK: which Tile is selected, what Enter and a click launch, how a Tile without an icon looks, how many columns fit, the hint text, loading the Tiles (Presets on first run). Fully tested. |
+| `background.py` | `Background`: runs one slow job (saving a Tile with its icon, a Wi-Fi connect) on a worker thread and hands the result back on the GTK main loop (`GLib.idle_add`). Without a main loop it runs the job at once, which is what every test uses. |
 | `tile_editor.py` | Add Tile, Edit and Remove without GTK: the dialogs' state (`TileForm`, `ChoiceDialog`), what each key does in them, and saving through the `TilesStore` transactions. Fully tested. |
 | `launcher_dialogs.py` | The GTK 4 widgets that draw those dialogs over the Launcher window. Thin; not automatically tested (see `docs/checklist-phase-4-tiles.md`). |
 | `launcher.py` | The Launcher window itself (GTK 4). Thin: draws what the model says and forwards keys, clicks and pointer movement to it. Not automatically tested; see `docs/checklist-phase-3-launcher.md`. |
@@ -70,19 +71,23 @@ The password is passed as a list argument (`nmcli ... connect <ssid> password <p
 through a shell, so it cannot be read as a command. The limitation: for the second or two the command
 runs, it is visible in the process list to any user on the machine. `nmcli --ask` would avoid that
 but needs a terminal. NetworkManager stores the password itself (root-only file); TV Nook never writes
-it down. The connect call blocks the window for up to about a minute (nmcli waits at most 45 seconds).
+it down. The connect call can take up to about a minute (nmcli waits at most 45 seconds); it runs on
+a background worker (`background.py`), so the window stays alive: the message line says "Connecting to
+...", input is ignored until it ends, and then the result is shown.
 
 **Power** (`power.py`). Reboot and Power off each open an "Are you sure?" page with "No, go back" as the
 highlighted row, so a stray Enter does nothing; only "Yes, ..." runs `systemctl reboot` or
 `systemctl poweroff`. The `tv` user may do that through the polkit rule in `data/polkit/` (installed as
 `/etc/polkit-1/rules.d/50-tv-nook.rules`), which allows exactly `org.freedesktop.login1.reboot` and
-`org.freedesktop.login1.power-off`. The `-multiple-sessions` and `-ignore-inhibit` variants are
-deliberately not allowed: if another user is logged in, or a program blocks shutdown, systemctl is
-refused and the page shows its message.
+`org.freedesktop.login1.power-off` plus their `-multiple-sessions` and `-ignore-inhibit` variants,
+so Power also works while another session (such as SSH) is open or a program holds a shutdown lock.
+Nothing else (suspend, hibernate) is allowed.
 
 **Browser setup** (`widevine.py`, `Browser.launch_setup()`). The button opens
 `brave://settings/extensions`, where the Widevine switch is, as the App in its own Profile `_setup`
-(a name no Tile id can have). Like any App it closes with Home, and the one-App rule in `sway.py`
+(a name no Tile id can have; the **Setup Profile** of the glossary, the one Profile that belongs
+to no Tile, because Widevine is stored once for the shared data directory, ADR-0002). Like any App
+it closes with Home, and the one-App rule in `sway.py`
 lets it live because `brave://settings` is treated as one more allowed host.
 
 ## The Tiles-to-Policy path (ADR-0003)
@@ -214,6 +219,13 @@ section is switched on (`include_psl_private_domains=True`). So it never touches
 the disk at runtime; the list is as fresh as the installed package, and updating the list means
 updating `python3-tldextract`.
 
+**Version bound: `>= 5`, on purpose.** `domains.py` asks for `top_domain_under_public_suffix`, which
+only exists from tldextract 5.3.0 (April 2025, checked against its changelog and the installed
+5.4.0); every 5.x has the same answer under the older name `registered_domain` (deprecated in
+5.3, same behaviour). So `domains.py` tries the new name and falls back to the old one, which keeps
+`python3-tldextract (>= 5)` in `pyproject.toml` and `packaging/control` true on an Ubuntu that ships
+an older 5.x. A test removes the new property and checks `bbc.co.uk` and `foo.github.io` still work.
+
 **Alternatives we rejected.** `publicsuffix2` is also packaged in Debian but its last release
 (2019) carries a seven-year-old list. Debian's data-only `publicsuffix` package is fresh, but
 Windows has no equivalent file, so the tests could not run there, and we would have to write and
@@ -255,7 +267,9 @@ answer succeed with empty output.
   `BrowserError`, and `launch()` does not start a new App.
 * If `ps` itself fails the Browser raises rather than guess whether Brave is running.
 
-The shared data directory is `/home/<user>/.config/tv-nook/browser` (`default_data_dir(config)`);
+The shared data directory is `<home of the user>/.config/tv-nook/browser` (`default_data_dir(config)`;
+the home comes from the system's user database, as `tv-nook-setup-hardware` reads it with `getent`,
+and is `/home/<user>` only where the system does not know the user, such as in the tests on Windows);
 that is what the Launcher passes to `TilesStore` as `browser_data_dir`. The fixed Tiles file path
 is in `paths.py` (see the Tiles-to-Policy section above).
 
@@ -314,7 +328,11 @@ terminal like any other non-Launcher window.
 **The remote** (`python3 -m tvnook.remote`, `remote.py`): Sway's config cannot read `tv-nook.conf`
 and names inputs `<vendor>:<product>:<name>` with decimal ids, so this converts the hex ids, lists
 Sway's inputs and runs `swaymsg input <id> events enabled` for each match. No ids in the config
-means it does nothing; a remote that is not plugged in is a message, not an error.
+means it does nothing; a remote that is not plugged in is a message, not an error. Not asked for as a
+program of its own by any ticket; kept on purpose as the one place that reads the remote's ids from
+`tv-nook.conf` for the session (Sway cannot), and where a later per-device setting goes. It only
+enables inputs, so it can be removed together with its `exec_always` line in `sway.conf` without
+affecting anything else.
 
 Home and Close print a message on stderr and exit 1 on a Sway, Browser or config error, and exit 0
 otherwise. The key bindings are in `config/sway.conf` (see `config/README.md`).
@@ -454,8 +472,8 @@ A Tile gets its icon from its own website. `IconStore(icons_dir, bundled_dir)` d
 if the Tile has no icon yet); `remove()` deletes it. This happens *after* the Tile is saved and its
 Policy applied, and `refresh()` never raises because of a website or a full disk, so an icon
 problem can never stop a Tile being saved (and a Tile whose Policy step failed fetches nothing).
-It blocks for at most about 10 seconds, so a window that is waiting should call `add()` and
-`edit()` from a worker thread.
+It blocks for at most about 10 seconds, so the Launcher saves on a background worker (see
+`background.py` below): the message line says "Saving the Tile...", input is ignored until it ends.
 
 **Not done here**: Tiles saved before this ticket, or by hand, get their icon the next time they
 are edited (there is no background refresh at start-up).

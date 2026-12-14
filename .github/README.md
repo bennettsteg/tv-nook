@@ -16,6 +16,9 @@ GitHub reads this folder, so the CI configuration has to live here.
 * **Same commands as by hand.** Everything `checks` runs is in the root README's "Development"
   section, so a green run on your machine means a green run in CI. `pytest` includes
   `packaging/test-package.sh`, which needs `dpkg`; the runner is Ubuntu, so it runs there.
+* **Two checks no ticket asked for, kept on purpose.** `ruff format --check .` so formatting is never
+  a review comment, and the tag-versus-`pyproject.toml` check so a `.deb` can never be published
+  under a version that is not the one inside it. Both cost nothing to run.
 * **ShellCheck finds the scripts itself.** `packaging/check-shell.sh` takes every file git knows
   whose first line is a bash or sh shebang, so a new script (with or without a `.sh` name) is
   checked without anyone editing a list. `packaging/check-shell.sh --list` shows what it covers.

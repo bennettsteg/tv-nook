@@ -90,13 +90,22 @@ def _entry_for_host(host, port):
     if "." not in host or host.endswith(LOCAL_SUFFIXES):
         return f"{host}:{port}"
 
-    registrable = _psl()(host).top_domain_under_public_suffix
+    registrable = _registrable_domain(_psl()(host))
     if not registrable:
         raise DomainError(
             f"'{host}' is not a website address (no known top-level domain, "
             "or it is a public suffix on its own)."
         )
     return registrable
+
+
+def _registrable_domain(extracted):
+    # top_domain_under_public_suffix is new in tldextract 5.3; registered_domain is the same
+    # answer under its old name, so an older 5.x (what Ubuntu may ship) keeps working.
+    try:
+        return extracted.top_domain_under_public_suffix
+    except AttributeError:
+        return extracted.registered_domain
 
 
 def _is_ipv4(host):

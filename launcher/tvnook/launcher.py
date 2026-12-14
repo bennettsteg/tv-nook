@@ -21,6 +21,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402  (must come a
 
 from tvnook import runner  # noqa: E402
 from tvnook.apply import sudo_policy_step  # noqa: E402
+from tvnook.background import Background  # noqa: E402
 from tvnook.browser import Browser, default_data_dir  # noqa: E402
 from tvnook.config import DEFAULT_PATH, load_config  # noqa: E402
 from tvnook.icons import IconStore  # noqa: E402
@@ -156,6 +157,8 @@ class LauncherWindow(Gtk.ApplicationWindow):
         keys.connect("key-pressed", self._on_key)
         self.add_controller(keys)
 
+        # A slow save or Wi-Fi connect runs on a worker thread (background.py); redraw when it ends.
+        model.background.on_idle = self.refresh
         self.refresh()
         self.fullscreen()
 
@@ -291,12 +294,15 @@ def main(argv=None):
 
     def on_activate(app):
         _load_css()
+        # Slow jobs run on a worker thread; their results come back on the GTK main loop.
+        background = Background(GLib.idle_add)
         model = LauncherModel(
             tiles,
             browser,
             columns=columns_for_width(_screen_width()),
             editor=editor,
-            settings=make_settings(browser),
+            settings=make_settings(browser, background=background),
+            background=background,
         )
         LauncherWindow(app, model, error, icons).present()
 

@@ -14,11 +14,11 @@ Pure logic: no files, no root, so it runs on Windows too.
 # Open questions for this phase. They live here and nowhere else; each needs the
 # real Brave on the real machine to answer.
 #
-# TODO(hardware): How quickly does a running Brave pick up a rewritten Policy
+# TODO(policy reload): How quickly does a running Brave pick up a rewritten Policy
 #   file: immediately, after a few seconds, or only after a restart? Matters
 #   because a Tile is saved as soon as the helper succeeds. Check with
 #   brave://policy after adding a Tile while an App is open.
-# TODO(hardware): Does URLBlocklist ["*"] also block brave://settings and
+# TODO(brave:// blocked): Does URLBlocklist ["*"] also block brave://settings and
 #   brave://components even though they are in URLAllowlist (the base Policy lists
 #   them for Widevine setup)? (Whether a policy can enable Widevine directly is a
 #   separate question; it lives in widevine.py with the other Browser setup ones.)

@@ -91,6 +91,7 @@ owner runs it (`sudo tv-nook-setup-hardware`); the Proxmox host side it cannot d
 | `tv-nook-setup-hardware --proxmox` | Prints the host's container lines and udev rule with the **detected** group ids (`getent group`), card, device and remote ids filled in. Changes nothing, needs no root. |
 | `--card N`, `--device N` | Override `TV_HDMI_CARD` / `TV_HDMI_DEVICE` from `tv-nook.conf` (options beat the file, the file beats the built-in `0` and `3`). |
 | `--volume PERCENT`, `--udev-source DIR` | The level for Master/PCM (default 100), and where the host shares `/run/udev` (default `/mnt/host-udev`). |
+| `--host-id-offset N` | With `--proxmox`: the host id that is the container's id 0 (default 100000, Proxmox's default mapping), for a custom idmap. |
 
 Applying does three things:
 
@@ -141,6 +142,9 @@ promises visible in the files.
 * **Remove.** `prerm` stops and disables the service. `postrm` deletes the generated Policy
   `/etc/brave/policies/managed/tv-nook.json` **and says so** (Brave is then no longer restricted),
   and removes the sudoers rule, the polkit rule and the drop-ins we wrote. The config files stay.
+  Removing those rules goes beyond "delete the generated Policy" on purpose: a removed package must
+  not leave behind a root-helper sudo right or a reboot right for the `tv` user (the helper it points
+  at is gone). The Tiles, icons and Profiles are never touched.
 * **Purge.** dpkg also deletes the conffiles, so edits to `tv-nook.conf` and `sway.conf` go; leftover
   `*.dpkg-old` style files and the empty `/etc/tv-nook` are tidied.
 * **Never deleted by anything:** the `tv` user, its home, the Profiles (inside the home), the Tiles
@@ -157,6 +161,24 @@ promises visible in the files.
   therefore has a safe default (`User=tv`, never root) and the install script writes the rest.
 * **The helper runs last, and fails loudly.** A Tiles file the helper refuses would otherwise leave
   Brave without a Policy unnoticed on a first install; on an upgrade the old Policy stays in place.
+* **The config file is sourced as shell, as root.** `tv-nook-install` and `tv-nook-setup-hardware`
+  `source` `/etc/tv-nook/tv-nook.conf` and then check every value against the patterns of
+  `launcher/tvnook/config.py` (a test keeps the two in step). It is a root-owned conffile, so only root
+  can put code in it; the alternative, a second parser in bash, would be more code to get wrong.
+* **Two self-contained scripts, with a little repeated shell.** `say`, `die`, `cleanup` and `new_temp` exist
+  in both `tv-nook-install` and `tv-nook-setup-hardware` (their messages even carry different
+  prefixes). A shared sourced library was considered and left out: the setup command lives in
+  `/usr/sbin`, the install script in `/usr/lib/tv-nook`, and the tests run both from the repository
+  against a scratch root, so one library would need three lookup rules for about thirty lines, and
+  each script can be read and run on its own. Revisit if a third script appears.
+* **Long scripts stay whole for now.** `tv-nook-setup-hardware` (about 540 lines), `tv-nook-install`
+  (about 310), `test-package.sh` and `launcher/tests/test_icons.py` each do one job top to bottom, with
+  the section headings of this README as their table of contents; splitting them would only move
+  code between files that must be read together. `settings_model.py` and `launcher.py` are likewise
+  kept as one file each because the GTK part is deliberately thin. Split along the existing section
+  headings when one of them grows by another page.
+* **`test-package.sh` builds `bash -c` strings** around the `.deb` path. It is test-only, the paths
+  come from its own scratch folder; nothing outside the test reaches it.
 * **Python is not byte-compiled by the package.** The files are root-owned, so the `tv` user cannot
   write `__pycache__` next to them; Python simply compiles in memory at start. Nothing is left over
   for removal to clean up.

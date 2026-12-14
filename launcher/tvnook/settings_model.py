@@ -20,6 +20,7 @@ view shows a password field, lets it have every key except Escape, and hands the
 from typing import NamedTuple
 
 from tvnook import runner
+from tvnook.background import Background
 from tvnook.browser import BrowserError
 from tvnook.container import in_container
 from tvnook.power import Power, PowerError
@@ -43,14 +44,18 @@ class Row(NamedTuple):
     value: str = ""
 
 
-def make_settings(browser, *, run=runner.run):
+def make_settings(browser, *, run=runner.run, background=None):
     """The SettingsModel for this machine: Wi-Fi only on bare metal, the rest everywhere."""
     wifi = None if in_container(run) else Wifi(run=run)
-    return SettingsModel(Sound(run=run), wifi=wifi, power=Power(run=run), browser=browser)
+    return SettingsModel(
+        Sound(run=run), wifi=wifi, power=Power(run=run), browser=browser, background=background
+    )
 
 
 class SettingsModel:
-    def __init__(self, sound=None, *, wifi=None, power=None, browser=None):
+    def __init__(self, sound=None, *, wifi=None, power=None, browser=None, background=None):
+        # The Wi-Fi connect (up to a minute) runs here; the default runs it at once.
+        self.background = background or Background()
         self.sound = sound or Sound()
         self.wifi = wifi
         self.power = power
@@ -79,12 +84,19 @@ class SettingsModel:
         self._show_menu()
 
     @property
+    def busy(self):
+        """True while a Wi-Fi connect runs in the background: input is ignored until it ends."""
+        return self.background.busy
+
+    @property
     def typing(self):
         """True while a password is being asked for: the view's field gets the keys."""
         return self._page == "password"
 
     def press(self, key):
         """A key was pressed. `key` is the GTK key name ("Up", "Return", ...)."""
+        if self.busy:
+            return
         self.message = ""
         if key in BACK_KEYS:
             self._back()
@@ -99,14 +111,14 @@ class SettingsModel:
 
     def click(self, index):
         """A row was clicked: select it and do what Enter does on it."""
-        if self._valid(index):
+        if self._valid(index) and not self.busy:
             self.message = ""
             self.selected = index
             self._activate(index)
 
     def hover(self, index):
         """The pointer moved over a row: select it (does nothing else)."""
-        if self._valid(index):
+        if self._valid(index) and not self.busy:
             self.selected = index
 
     def _valid(self, index):
@@ -262,7 +274,7 @@ class SettingsModel:
         The password goes straight to `nmcli` and is not kept. On a failure the prompt stays
         open so it can be tried again. Does nothing unless a password is being asked for.
         """
-        if not self.typing:
+        if not self.typing or self.busy:
             return
         self.message = ""
         if not password:
@@ -271,10 +283,21 @@ class SettingsModel:
         self._connect(self._network, password)
 
     def _connect(self, network, password):
-        try:
-            self.wifi.connect(network.ssid, password)
-        except WifiError as error:
-            self.message = str(error)
+        """Connect on the background worker (nmcli can take up to a minute)."""
+
+        def work():
+            try:
+                self.wifi.connect(network.ssid, password)
+            except WifiError as error:
+                return str(error)
+            return None
+
+        self.message = f"Connecting to {network.ssid}..."
+        self.background.start(work, lambda failure: self._connected(network, failure))
+
+    def _connected(self, network, failure):
+        if failure:
+            self.message = failure
             return
         self.selected = 0
         self._network = None
