@@ -11,7 +11,10 @@ Files that are installed onto the machine as settings the owner may edit.
 
 It is plain `KEY=value` lines, which is also valid shell. Three kinds of reader use it:
 
-* shell scripts and the systemd service `source` it (or load it with `EnvironmentFile=`);
+* shell scripts `source` it. The package's install script (`packaging/tv-nook-install`) does, and
+  writes the service's `User=` and TTY settings from `TV_USER` and `TV_TTY` into a systemd drop-in,
+  because systemd cannot read a file while it starts a unit. So after editing those two values run
+  `sudo /usr/lib/tv-nook/tv-nook-install` (safe to repeat);
 * Python reads it with `tvnook.config.load_config()` (`launcher/tvnook/config.py`);
 * `launcher/tests/test_config.py` loads the shipped file both ways and checks they agree.
 
@@ -23,10 +26,10 @@ ignored, so a newer file still loads in older code. A missing file gives the bui
 ## Conffile
 
 The file is a Debian conffile: it is installed under `/etc`, so `dpkg` keeps the owner's edits on
-upgrade and asks before replacing a changed file. The packaging phase installs it to
-`/etc/tv-nook/tv-nook.conf` (files under `/etc` are conffiles automatically when built with
-debhelper; if the package is built by hand, list it in `DEBIAN/conffiles`). `sway.conf` is a
-separate file and a separate conffile.
+upgrade and asks before replacing a changed file. The package installs it to
+`/etc/tv-nook/tv-nook.conf`. The package is built by hand (no debhelper), so both files are listed
+in `packaging/conffiles`; a test checks that list. `sway.conf` is a separate file and a separate
+conffile. Purging the package removes both files, edits included; plain removal keeps them.
 
 A `.gitattributes` rule keeps `tv-nook.conf` (and shell scripts) on Unix line endings even when checked out on Windows, because a stray carriage return would end up inside every value a shell reads.
 
@@ -69,7 +72,7 @@ starts with the session, and the open questions.
   `tv-nook.conf` (Sway names inputs `<vendor>:<product>:<name>` in decimal and cannot read
   `tv-nook.conf`, so a small program does it).
 * **Dependencies the config assumes.** `foot` (the debug terminal) and `wpctl` (from WirePlumber).
-  The packaging ticket adds them to the package's dependencies.
+  Both are dependencies of the package (`packaging/control`).
 
 ### Open questions
 

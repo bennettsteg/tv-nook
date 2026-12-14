@@ -1,0 +1,24 @@
+#!/bin/bash
+# Package prerm: runs before the files are removed.
+#
+# On removal (not on upgrade) the Sway session is stopped and no longer started at boot.
+# Nothing else happens here: the user, its home, its Profiles and the Tiles file are never
+# touched by this package.
+
+set -e
+
+case "${1}" in
+    remove | deconfigure)
+        # A service that is not running or not enabled is fine, so failures here are ignored.
+        systemctl stop tv-nook.service || true
+        systemctl disable tv-nook.service || true
+        echo "tv-nook: stopped the TV Nook service"
+        ;;
+    upgrade | failed-upgrade) ;;
+    *)
+        echo "prerm called with unknown argument: ${1}" >&2
+        exit 1
+        ;;
+esac
+
+exit 0
