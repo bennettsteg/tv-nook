@@ -21,6 +21,9 @@ through the injected runner), so it all runs on plain Windows too.
 | `runner.py` | The subprocess boundary: `run(args)` is the only way any code starts an external command. |
 | `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. |
 | `browser.py` | The Browser: builds the Brave launch command, checks for a stale browser, closes gracefully then force-kills. Holds the two open-question TODOs. |
+| `sway.py` | Sway: lists windows, closes a window, enforces "at most one App" and watches for new windows, all through `swaymsg` via the runner. Holds the window-identifier TODO. |
+| `home.py` | The Home command (`python3 -m tvnook.home`): closes every non-Launcher window, waits, then force-kills Brave. |
+| `close.py` | The Close command (`python3 -m tvnook.close`): closes the focused window gracefully, never the Launcher. |
 
 ## The Tiles-to-Policy path (ADR-0003)
 
@@ -195,8 +198,62 @@ The shared data directory is `/home/<user>/.config/tv-nook/browser` (`default_da
 that is what the Launcher passes to `TilesStore` as `browser_data_dir`. The fixed Tiles file path
 is in `paths.py` (see the Tiles-to-Policy section above).
 
+## Sway, Home and Close (`sway.py`, `home.py`, `close.py`)
+
+**`Sway(run=...)`** talks to Sway only through `swaymsg` and the injected runner:
+
+* `windows()` runs `swaymsg -t get_tree -r` and returns a `Window(id, app_id, name, focused)` for
+  every application window, tiled or floating. `id` is Sway's container id. An XWayland window has
+  no `app_id`, so its X11 class is used instead. If `swaymsg` fails or prints something that is not
+  JSON, it raises `SwayError` rather than pretend there are no windows.
+* `close(window)` runs `swaymsg [con_id=N] kill`. Despite the name, Sway's `kill` only sends the
+  window a close request (a graceful close); it does not signal the process. `close()` refuses the
+  Launcher (`SwayError`), so *every* close path, Home, Close and the one-App rule, is unable to close it.
+* `enforce_one_app(tiles)` closes every window that is neither the Launcher nor the App of one of
+  the given Tiles, and returns what it closed. If several windows look like Apps, the oldest (lowest
+  container id) stays. `tiles` is the list from `TilesStore.load()`.
+* `wait_for_window_event(timeout)` runs `swaymsg -t subscribe '["window"]'` **without `-m`**, which
+  prints the first window event and exits. The runner only returns when a command ends, so this
+  gives "watching" with no streaming support: True if an event came, False on timeout.
+* `watch(load_tiles)` loops: enforce the one-App rule, wait for the next event or 5 seconds, enforce
+  again. The 5-second timeout is a safety net for an event that slips between two subscriptions.
+  Any window event wakes it (focus, title change...), so it does a little needless work, never less.
+  Whatever starts it (a later ticket's Sway config) should restart it if it exits with an error.
+
+The Launcher is recognised by its Sway `app_id`, `LAUNCHER_APP_ID = "tv-nook-launcher"`. The
+Launcher program must use the same id (for GTK4, the application id).
+
+**Which windows count as an App.** Brave names an app-mode window `brave-<host>__<path>-<profile>`.
+We match the general prefix `brave-` followed by the hostname of a current Tile's URL, and nothing
+after it (no fixed suffix, because the exact form with a custom profile directory is not verified).
+The host must end where the next part starts, so a window for `ads.example.net` does not count as
+the App of a Tile for `example.net`. That is the one TODO about the identifier, at the top of
+`sway.py`, and `is_app_window()` is the one function to change if the real format differs.
+
+**Home** (`home(sway, browser)`, run as `python3 -m tvnook.home`): if only the Launcher is
+present, it does nothing and returns `"already home"` (it does not even look for Brave). Otherwise it
+closes every non-Launcher window gracefully, polls the window list every 0.5 s for up to 3 s, then
+calls `Browser.close()` whatever happened, which finds any Brave still running for the shared data
+directory, asks it to quit, and force-kills it after its own timeout. It returns `"closed"` or
+`"forced"` (a window refused to close, or Brave had to be killed). A frozen page therefore costs at
+most about 3 s plus the Browser's 5 s before the kill.
+
+**Close** (`close_focused(sway)`, run as `python3 -m tvnook.close`): closes the focused window with
+one `swaymsg [con_id=N] kill`, and does nothing if the focused window is the Launcher or nothing is
+focused. It never force-kills anything: use Home for that.
+
+Both commands print a message on stderr and exit 1 on a Sway, Browser or config error, and exit 0
+otherwise. Sway key bindings (a later ticket) look like:
+
+```
+bindsym XF86HomePage exec python3 -m tvnook.home
+bindsym Super+Escape exec python3 -m tvnook.home
+bindsym <close key> exec python3 -m tvnook.close
+```
+
 ### Open questions
 
 Two things can only be answered on the real machine. They are written once, as two `TODO(...)`
 lines at the top of `browser.py`, and nowhere else: whether SIGTERM makes Brave exit fully, and the
-extra-flags default for GPU video decoding (empty for now).
+extra-flags default for GPU video decoding (empty for now). The Sway window identifier question is
+the one TODO at the top of `sway.py`.

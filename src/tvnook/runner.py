@@ -11,6 +11,8 @@ from dataclasses import dataclass
 # The exit code shells use for "command not found". We reuse it so callers can
 # treat a missing program like any other failed command.
 NOT_FOUND = 127
+# The exit code `timeout(1)` uses; run() reports a command that ran out of time with it.
+TIMED_OUT = 124
 
 
 @dataclass(frozen=True)
@@ -54,5 +56,5 @@ def run(args, *, timeout=None, background=False):
     except FileNotFoundError:
         return Result(NOT_FOUND, "", f"{args[0]}: command not found")
     except subprocess.TimeoutExpired:
-        return Result(124, "", f"{args[0]}: timed out")
+        return Result(TIMED_OUT, "", f"{args[0]}: timed out")
     return Result(done.returncode, done.stdout, done.stderr)
