@@ -18,3 +18,6 @@ GENERATED_POLICY_FILE = "/etc/brave/policies/managed/tv-nook.json"
 
 # The one command the sudoers rule lets the `tv` user run (see data/sudoers/tv-nook).
 HELPER_FILE = "/usr/lib/tv-nook/tv-nook-policy-helper"
+
+# The loop that restarts the Launcher and the one-App watcher if they end (see the Sway config).
+RESPAWN_FILE = "/usr/lib/tv-nook/tv-nook-respawn"

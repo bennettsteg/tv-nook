@@ -2,5 +2,7 @@
 # shell) must keep Unix line endings, even when checked out on Windows.
 launcher/scripts/* text eol=lf
 data/** text eol=lf
+# A picture is not text: never rewrite its line endings (listed after the rule above).
+data/wallpaper/*.png binary
 *.conf text eol=lf
 *.sh text eol=lf

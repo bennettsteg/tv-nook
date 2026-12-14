@@ -34,7 +34,7 @@ from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
 CSS = """
-window { background: #10151b; color: #f2f2f2; }
+window { background: rgba(16, 21, 27, 0.6); color: #f2f2f2; }
 .cell { border: 6px solid transparent; border-radius: 20px; padding: 14px; margin: 8px; }
 .cell.selected { border-color: #ffffff; background: #1f2933; }
 .square { min-width: 200px; min-height: 200px; border-radius: 28px; }
