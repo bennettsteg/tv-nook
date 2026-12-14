@@ -8,4 +8,5 @@
 | `checklist-phase-2-browser.md` | The short manual checklist for the configuration and Browser phase (config file, runner, launch and close an App). |
 | `checklist-policy.md` | The short manual checklist for the Policy helper and Tile transactions. |
 | `checklist-sway-home-close.md` | The short manual checklist for Sway window control and the Home and Close commands. |
+| `checklist-phase-4-tiles.md` | The short manual checklist for adding, editing and removing Tiles in the Launcher. |
 | `checklist-phase-3-launcher.md` | The short manual checklist for the Launcher grid (fullscreen, arrows, Enter, click, Escape, hint bar, first-run Presets). |
