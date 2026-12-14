@@ -279,6 +279,8 @@ check "bare metal: no seatd drop-in" test ! -e "${root}/etc/systemd/system/seatd
 check "the service waits for the user's runtime directory" bash -c "grep -q 'Requires=user-runtime-dir@1000.service' '${service_dropin}' && grep -q 'After=user-runtime-dir@1000.service' '${service_dropin}'"
 check "runs Sway as tv" in_file "${service_dropin}" "User=tv"
 check "the shipped files are in place" bash -c "cd '${root}' && test -x usr/lib/tv-nook/tv-nook-policy-helper && test -x usr/lib/tv-nook/tv-nook-respawn && test -f usr/share/tv-nook/policy-base.json && test -f usr/share/tv-nook/wallpaper.png && test -f usr/share/tv-nook/icons/netflix.png && test -f etc/tv-nook/sway.conf && test -f etc/tv-nook/tv-nook.conf && test -f usr/lib/python3/dist-packages/tvnook/launcher.py"
+check "ships the hardware setup command and the Proxmox examples" bash -c "cd '${root}' && test -x usr/sbin/tv-nook-setup-hardware && test -f usr/share/tv-nook/proxmox/lxc.conf.example && test -f usr/share/tv-nook/proxmox/99-tv-nook-remote.rules.example"
+check "installing never runs the hardware setup (no mount, no amixer, no alsactl, no fstab)" bash -c "! grep -qE '^(mount|umount|amixer|alsactl) ' '${state}/log' && test ! -e '${root}/etc/fstab' && test ! -e '${root}/var/lib/tv-nook/hardware-setup'"
 check "never calls the network" bash -c "! grep -qE '^(curl|wget|apt|apt-get|pip|pip3) ' '${state}/log'"
 check "leaves the Tiles file alone" bash -c "[ \"\$(sha256sum '${root}/var/lib/tv-nook/tiles.json')\" = '${tiles_before}' ] && [ \"\$(stat -c %Y '${root}/var/lib/tv-nook/tiles.json')\" = '${tiles_time}' ]"
 
