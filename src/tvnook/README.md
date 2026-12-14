@@ -2,8 +2,9 @@
 
 The Python package. It holds the pure logic that turns a Tile into what the browser may
 visit (Domains, Tiles, Presets), the configuration reader, the subprocess boundary and the
-Browser. Nothing here needs Sway, GTK or Brave to be installed (the Browser only builds and runs
-command lists through the injected runner), so it all runs on plain Windows too.
+Browser, and the Launcher. Nothing here needs Sway, GTK or Brave to be installed (the Browser only
+builds and runs command lists through the injected runner), so it all runs on plain Windows too.
+The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only when it is started.
 
 | File | What it does |
 | --- | --- |
@@ -16,6 +17,8 @@ command lists through the injected runner), so it all runs on plain Windows too.
 | `runner.py` | The subprocess boundary: `run(args)` is the only way any code starts an external command. |
 | `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. |
 | `browser.py` | The Browser: builds the Brave launch command, checks for a stale browser, closes gracefully then force-kills. Holds the two open-question TODOs. |
+| `launcher_model.py` | The Launcher's logic with no GTK: which Tile is selected, what Enter and a click launch, how a Tile without an icon looks, how many columns fit, the hint text, loading the Tiles (Presets on first run). Fully tested. |
+| `launcher.py` | The Launcher window itself (GTK 4). Thin: draws what the model says and forwards keys, clicks and pointer movement to it. Not automatically tested; see `docs/checklist-phase-3-launcher.md`. |
 
 ## How the pieces fit
 
@@ -123,3 +126,45 @@ the fixed Tiles file path is chosen elsewhere (ticket for the Policy helper).
 Two things can only be answered on the real machine. They are written once, as two `TODO(...)`
 lines at the top of `browser.py`, and nowhere else: whether SIGTERM makes Brave exit fully, and the
 extra-flags default for GPU video decoding (empty for now).
+
+## Launcher (`launcher_model.py` and `launcher.py`)
+
+The Launcher is split so that nearly everything can be tested without GTK.
+
+`LauncherModel(tiles, browser, columns)` holds the whole behaviour:
+
+* `selected` is the index of the selected Tile (`None` when there are no Tiles). It starts on the
+  first Tile.
+* `press(key)` takes a GTK key name. `Left`/`Right` move by one Tile, `Up`/`Down` by one row; the
+  selection stops at the edges (no wrap-around), and `Down` from the row above a shorter last row
+  lands on the last Tile. `Return` and `KP_Enter` open the selected Tile's App with
+  `Browser.launch(tile id, url)`. **Every other key, Escape included, does nothing**, so nothing
+  harmful can happen on the grid. Home is handled by Sway, not by the Launcher.
+* `click(index)` selects and opens a Tile (a touchpad tap arrives as a click). `hover(index)` only
+  selects it. Both ignore an index that is not a Tile.
+* If the Browser refuses (`BrowserError`, for example it cannot read the process list) the text goes
+  to `message`, shown above the hint bar until the next key press. The Launcher never crashes on it.
+
+Helpers in the same file: `tile_look(tile)` (a Tile has no icon until the Icons ticket, so it is
+drawn as its first letter on a coloured square; the colour comes from a hash of the Tile **id**, so
+renaming never changes it), `columns_for_width(pixels)` (one column per 320 px, at least 2, at most
+8), `HINT` (the hint bar text; it lists only keys that work, so add to it as later tickets add keys),
+`default_tiles_path(config)` and `load_tiles(store)` (copies the Presets on first run, then loads;
+an unreadable Tiles file raises `TilesError` and is left untouched, and the window shows the
+message instead of the grid).
+
+`launcher.py` is the GTK 4 window: fullscreen, undecorated, a scrolled grid, a message line and the
+hint bar. Keys are caught in the capture phase and always consumed, so GTK never moves focus on its
+own; the selected cell is focused only so the scrolled grid keeps it in view. The pointer selects on
+real motion (the `motion` signal, not `enter`), because a Tile scrolling under a resting pointer
+would otherwise steal the selection from the keyboard. It needs the system packages `python3-gi`
+and `gir1.2-gtk-4.0` (PyGObject cannot be installed with pip, so it is not in `pyproject.toml`).
+Start it in the Sway session with `python3 -m tvnook.launcher`; `--config` and `--tiles` point it
+at other files for trying it out.
+
+**Where the Tiles file lives** is `/home/<user>/.config/tv-nook/tiles.json`
+(`default_tiles_path`), next to the shared browser data directory. The Policy helper ticket owns the
+fixed path the root helper reads; keep the two the same.
+
+Not built here (later tickets): the "+ Add Tile" cell, the Settings button, the Edit/Remove menu,
+real icons, the wallpaper.

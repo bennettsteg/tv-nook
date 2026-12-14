@@ -6,3 +6,4 @@
 | `agents/` | Settings for the AI agent skills used on this repo (issue tracker, labels, domain docs). |
 | `checklist-phase-1.md` | The short manual checklist for phase 1 (Tiles, Domains and Presets). |
 | `checklist-phase-2-browser.md` | The short manual checklist for the configuration and Browser phase (config file, runner, launch and close an App). |
+| `checklist-phase-3-launcher.md` | The short manual checklist for the Launcher grid (fullscreen, arrows, Enter, click, Escape, hint bar, first-run Presets). |
