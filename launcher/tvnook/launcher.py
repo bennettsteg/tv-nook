@@ -33,6 +33,10 @@ from tvnook.launcher_model import (  # noqa: E402
     tile_look,
 )
 from tvnook.paths import TILES_FILE  # noqa: E402
+from tvnook.settings_model import SettingsModel  # noqa: E402
+from tvnook.settings_view import CSS as SETTINGS_CSS  # noqa: E402
+from tvnook.settings_view import SettingsView, TopBar  # noqa: E402
+from tvnook.sound import Sound  # noqa: E402
 from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
 from tvnook.tile_editor import TileEditor  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
@@ -51,6 +55,7 @@ window { background: #10151b; color: #f2f2f2; }
 .c-add { background: #2a3440; }
 """
     + DIALOG_CSS
+    + SETTINGS_CSS
     + "\n".join(f".c-{color[1:]} {{ background: {color}; }}" for color in PALETTE)
 )
 
@@ -114,11 +119,18 @@ class LauncherWindow(Gtk.ApplicationWindow):
         hint = Gtk.Label(label=model.hint)
         hint.add_css_class("hint")
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.top_bar = TopBar(model, self.refresh)  # the Settings button (see settings_view.py)
+        page.append(self.top_bar)
         page.append(body)
         page.append(self.message)
         page.append(hint)
+        # The grid page and the Settings pages share the window; the model says which shows.
+        self.settings_view = SettingsView(model.settings or SettingsModel(), self.refresh)
+        self.stack = Gtk.Stack()
+        self.stack.add_named(page, "grid")
+        self.stack.add_named(self.settings_view, "settings")
         self.overlay = Gtk.Overlay()  # the Add/Edit/Remove dialogs are laid over the grid
-        self.overlay.set_child(page)
+        self.overlay.set_child(self.stack)
         self.set_child(self.overlay)
         self.dialog_view = None
         self._shown_revision = model.revision
@@ -176,13 +188,17 @@ class LauncherWindow(Gtk.ApplicationWindow):
             self._fill_grid()
         self._sync_dialog()
         for index, cell in enumerate(self.cells):
-            if index == self.model.selected:
+            if index == self.model.selected and not self.model.settings_focused:
                 cell.add_css_class("selected")
                 if self.model.dialog is None:  # a dialog keeps the focus for its own widgets
                     cell.grab_focus()  # also scrolls the grid so the selected Tile is visible
             else:
                 cell.remove_css_class("selected")
         self.message.set_label(self.model.message)
+        self.top_bar.refresh()
+        if self.model.settings_open:
+            self.settings_view.refresh()
+        self.stack.set_visible_child_name("settings" if self.model.settings_open else "grid")
 
     def _on_key(self, _controller, keyval, _keycode, _state):
         name = Gdk.keyval_name(keyval) or ""
@@ -251,7 +267,11 @@ def main(argv=None):
     def on_activate(app):
         _load_css()
         model = LauncherModel(
-            tiles, browser, columns=columns_for_width(_screen_width()), editor=editor
+            tiles,
+            browser,
+            columns=columns_for_width(_screen_width()),
+            editor=editor,
+            settings=SettingsModel(Sound(run=runner.run)),
         )
         LauncherWindow(app, model, error).present()
 

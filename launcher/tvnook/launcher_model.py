@@ -58,7 +58,7 @@ def columns_for_width(width):
 
 
 class LauncherModel:
-    def __init__(self, tiles, browser, columns=4, editor=None):
+    def __init__(self, tiles, browser, columns=4, editor=None, settings=None):
         self.tiles = tiles
         self.browser = browser
         self.columns = columns
@@ -66,6 +66,10 @@ class LauncherModel:
         self.revision = 0  # goes up whenever the Tiles change, so the window knows to redraw
         self.selected = 0 if self.cell_count else None
         self.message = ""
+        # The Settings button in the top bar exists only when a SettingsModel is given.
+        # `selected` keeps the Tile to come back to while the button is highlighted.
+        self.settings = settings
+        self.settings_focused = False
 
     # --- the cells: every Tile, then the "+ Add Tile" cell (only with an editor) ---
 
@@ -97,10 +101,18 @@ class LauncherModel:
     def press(self, key):
         """A key was pressed. `key` is the GTK key name ("Left", "Return", ...)."""
         self.message = ""
+        if self.settings_open:
+            self.settings.press(key)
+            return
+        if self.settings_focused:
+            self._press_on_settings_button(key)
+            return
         if self.dialog is not None:
             self._changed(self.editor.press(key))
             return
         if self.selected is None:
+            if key == "Up" and self.settings is not None:  # no Tiles: the button is all there is
+                self.settings_focused = True
             return
         if key == "Left":
             self.selected = max(0, self.selected - 1)
@@ -109,6 +121,8 @@ class LauncherModel:
         elif key == "Up":
             if self.selected >= self.columns:
                 self.selected -= self.columns
+            elif self.settings is not None:  # the first row: up to the Settings button
+                self.settings_focused = True
         elif key == "Down":
             last = self.cell_count - 1
             if self.selected // self.columns < last // self.columns:  # a row exists below
@@ -120,20 +134,44 @@ class LauncherModel:
 
     def click(self, index):
         """A cell was clicked: select it and open it (a Tile's App, or the Add Tile dialog)."""
-        if self.dialog is None and self._valid(index):
+        if self._grid_active() and self._valid(index):
             self.selected = index
+            self.settings_focused = False
             self._activate(index)
 
     def context(self, index):
         """A Tile was right-clicked: select it and show its Edit/Remove menu."""
-        if self.dialog is None and self._valid(index):
+        if self._grid_active() and self._valid(index):
             self.selected = index
+            self.settings_focused = False
             self._open_menu(index)
 
     def hover(self, index):
         """The pointer moved over a cell: select it (does not open it)."""
-        if self.dialog is None and self._valid(index):
+        if self._grid_active() and self._valid(index):
             self.selected = index
+            self.settings_focused = False
+
+    @property
+    def settings_open(self):
+        return self.settings is not None and self.settings.is_open
+
+    def click_settings(self):
+        """The Settings button was clicked."""
+        if self.settings is not None:
+            self.settings_focused = True
+            self.settings.open()
+
+    def hover_settings(self):
+        """The pointer moved over the Settings button: highlight it (does not open it)."""
+        if self.settings is not None and not self.settings_open:
+            self.settings_focused = True
+
+    def _press_on_settings_button(self, key):
+        if key == "Down" and self.selected is not None:
+            self.settings_focused = False
+        elif key in ("Return", "KP_Enter"):
+            self.settings.open()
 
     def submit_form(self, name, url, allow):
         """Save the open Add/Edit form. False means it stays open with an error on it."""
@@ -145,6 +183,10 @@ class LauncherModel:
 
     def _valid(self, index):
         return 0 <= index < self.cell_count
+
+    def _grid_active(self):
+        """False while a dialog or Settings is open: the grid then ignores the pointer."""
+        return self.dialog is None and not self.settings_open
 
     def _activate(self, index):
         if index == self.add_index:
