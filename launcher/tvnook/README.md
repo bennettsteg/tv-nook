@@ -27,6 +27,8 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `home.py` | The Home command (`python3 -m tvnook.home`): closes every non-Launcher window, waits, then force-kills Brave. |
 | `close.py` | The Close command (`python3 -m tvnook.close`): closes the focused window gracefully, never the Launcher. |
 | `launcher_model.py` | The Launcher's logic with no GTK: which Tile is selected, what Enter and a click launch, how a Tile without an icon looks, how many columns fit, the hint text, loading the Tiles (Presets on first run). Fully tested. |
+| `tile_editor.py` | Add Tile, Edit and Remove without GTK: the dialogs' state (`TileForm`, `ChoiceDialog`), what each key does in them, and saving through the `TilesStore` transactions. Fully tested. |
+| `launcher_dialogs.py` | The GTK 4 widgets that draw those dialogs over the Launcher window. Thin; not automatically tested (see `docs/checklist-phase-4-tiles.md`). |
 | `launcher.py` | The Launcher window itself (GTK 4). Thin: draws what the model says and forwards keys, clicks and pointer movement to it. Not automatically tested; see `docs/checklist-phase-3-launcher.md`. |
 
 ## The Tiles-to-Policy path (ADR-0003)
@@ -280,8 +282,9 @@ The Launcher is split so that nearly everything can be tested without GTK.
 * `press(key)` takes a GTK key name. `Left`/`Right` move by one Tile, `Up`/`Down` by one row; the
   selection stops at the edges (no wrap-around), and `Down` from the row above a shorter last row
   lands on the last Tile. `Return` and `KP_Enter` open the selected Tile's App with
-  `Browser.launch(tile id, url)`. **Every other key, Escape included, does nothing**, so nothing
-  harmful can happen on the grid. Home is handled by Sway, not by the Launcher.
+  `Browser.launch(tile id, url)`. **Every other key, Escape included, does nothing on the grid**
+  (except `Menu` and `F2`, see below), so nothing harmful can happen. Home is handled by Sway, not
+  by the Launcher.
 * `click(index)` selects and opens a Tile (a touchpad tap arrives as a click). `hover(index)` only
   selects it. Both ignore an index that is not a Tile.
 * If the Browser refuses (`BrowserError`, for example it cannot read the process list) the text goes
@@ -316,5 +319,41 @@ it; the folder must be writable by the `tv` user (a packaging ticket). `--tiles`
 for trying the Launcher out. First run does not run the Policy step: install and upgrade already
 build the Policy from the Presets when there is no Tiles file.
 
-Not built here (later tickets): the "+ Add Tile" cell, the Settings button, the Edit/Remove menu,
-real icons, the wallpaper.
+Not built here (later tickets): the Settings button, real icons, the wallpaper.
+
+### Add, edit and remove Tiles (`tile_editor.py`, `launcher_dialogs.py`)
+
+`LauncherModel(tiles, browser, columns, editor=None)` takes an optional `TileEditor(store)`. With an
+editor the grid has one more cell after the last Tile, "+ Add Tile" (`add_index`, `cell_count`);
+arrows reach it like any Tile. Without one (the Tiles file could not be read) there are no editing
+keys and no Add cell, so a broken Tiles file is never overwritten.
+
+* Enter or a click on the Add cell opens the **Add Tile** dialog: name, URL, Extra allowed domains
+  (separated by commas or spaces).
+* `Menu` key, `F2`, or a right-click (`context(index)`) on a Tile opens a menu with **Edit** and
+  **Remove**. Edit reuses the dialog filled in; it calls `TilesStore.edit`, which never changes the
+  Tile id, so a rename keeps the Profile (logins). Two Tiles with the same name get ids `same` and
+  `same-2` and both work.
+* Remove asks **Remove, keep logins** (selected by default), **Remove and delete logins** or
+  **Cancel**.
+* Saving (`model.submit_form`) runs the add/edit/remove transaction with the Policy step. A rejected
+  URL, an empty name or a failed Policy step keeps the dialog open with a message in `dialog.error`
+  and the previous Tiles file byte for byte. URL rules are the ones in `domains.py` (http/https only,
+  a real hostname, no credentials, no `file:`; IPv4 with a port and `.lan`/`.local` names are
+  accepted). A file-system error while saving is shown the same way.
+* `Escape` closes any dialog or menu. While a dialog is open the grid is inert (arrows move inside
+  the menu, clicks and hover behind it are ignored). While the form is open (`model.typing`) the
+  window passes every key except Escape on to the text fields.
+* Reordering Tiles is not supported.
+
+After a save the model reloads the Tiles from the store, bumps `revision` (the window redraws the
+grid when it changes) and selects the added or edited Tile, or the neighbour of a removed one.
+
+The dialogs are widgets laid over the Launcher window (a `Gtk.Overlay`), not extra windows: a second
+toplevel would count as a second App for Sway's one-App rule.
+
+**Wiring.** `launcher.main()` builds the one `TilesStore(TILES_FILE, apply_policy=sudo_policy_step(runner.run),
+browser_data_dir=default_data_dir(config))` (the wiring the Policy ticket left open) and hands it to a
+`TileEditor`. First run still copies the Presets without running the Policy step. With
+`--tiles` pointing at a scratch file on a machine without the sudoers rule, saving shows the
+"Policy could not be applied" error, which is the intended behaviour.
