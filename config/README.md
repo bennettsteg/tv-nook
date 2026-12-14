@@ -27,4 +27,4 @@ upgrade and asks before replacing a changed file. The packaging phase installs i
 debhelper; if the package is built by hand, list it in `DEBIAN/conffiles`). Sway's own config is a
 separate file and a separate conffile.
 
-A .gitattributes rule keeps 	v-nook.conf (and shell scripts) on Unix line endings even when checked out on Windows, because a stray carriage return would end up inside every value a shell reads.
+A `.gitattributes` rule keeps `tv-nook.conf` (and shell scripts) on Unix line endings even when checked out on Windows, because a stray carriage return would end up inside every value a shell reads.
