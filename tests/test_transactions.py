@@ -7,11 +7,11 @@ previous Tiles file is restored and the Tile is not saved.
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from tvnook.apply import sudo_policy_step
+from tvnook.fake_runner import FakeRunner
 from tvnook.helper import Paths, PolicyError, rebuild_policy
 from tvnook.paths import HELPER_FILE
 from tvnook.tiles import TilesError, TilesStore
@@ -195,20 +195,18 @@ def test_delete_profile_without_a_data_directory_is_refused_before_anything_chan
 
 
 def test_the_policy_step_runs_exactly_the_helper_through_sudo_with_no_shell():
-    calls = []
+    fake = FakeRunner()
 
-    def run(args):
-        calls.append(args)
-        return SimpleNamespace(returncode=0, stderr="")
+    sudo_policy_step(fake.run)()
 
-    sudo_policy_step(run)()
-
-    assert calls == [["sudo", "-n", HELPER_FILE]]
+    assert fake.calls == [["sudo", "-n", HELPER_FILE]]
 
 
 def test_the_policy_step_fails_when_the_helper_fails():
-    def run(args):
-        return SimpleNamespace(returncode=1, stderr="tv-nook-policy-helper: bad Tiles file")
+    fake = FakeRunner()
+    fake.answer(
+        ["sudo", "-n", HELPER_FILE], returncode=1, stderr="tv-nook-policy-helper: bad Tiles file"
+    )
 
     with pytest.raises(PolicyError, match="bad Tiles file"):
-        sudo_policy_step(run)()
+        sudo_policy_step(fake.run)()

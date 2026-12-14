@@ -1,9 +1,10 @@
 # src/tvnook
 
-The Python package. It holds the pure logic that turns a Tile into what the
-browser may visit, and the Tiles-to-Policy path (the Policy builder, the root
-helper and the Tile transactions). Nothing here touches Sway, GTK or Brave, so it
-all runs on plain Windows too.
+The Python package. It holds the pure logic that turns a Tile into what the browser may
+visit (Domains, Tiles, Presets), the Tiles-to-Policy path (the Policy builder, the root helper and
+the Tile transactions), the configuration reader, the subprocess boundary and the Browser. Nothing
+here needs Sway, GTK or Brave to be installed (the Browser only builds and runs command lists
+through the injected runner), so it all runs on plain Windows too.
 
 | File | What it does |
 | --- | --- |
@@ -16,6 +17,10 @@ all runs on plain Windows too.
 | `policy.py` | The Policy builder: static base Policy + Tiles -> Policy dict. Also holds the two open-question TODOs of this phase. |
 | `helper.py` | The root Policy helper: its entry point `main()` and `rebuild_policy()`. |
 | `apply.py` | `sudo_policy_step(run)`: the Policy step the Launcher hands to `TilesStore`; runs the helper through `sudo -n`. |
+| `config.py` | Reads the one configuration file (`config/tv-nook.conf`) into a `Config`: user, TTY, HDMI card and device, remote ids, extra Brave flags. |
+| `runner.py` | The subprocess boundary: `run(args)` is the only way any code starts an external command. |
+| `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. |
+| `browser.py` | The Browser: builds the Brave launch command, checks for a stale browser, closes gracefully then force-kills. Holds the two open-question TODOs. |
 
 ## The Tiles-to-Policy path (ADR-0003)
 
@@ -75,9 +80,9 @@ keeps the Profile (the folder named by the Tile id inside Brave's data directory
 asked; it deletes it only after the Tile is really gone, and a failed Policy step deletes nothing.
 
 In production the Policy step is `sudo_policy_step(run)` from `apply.py`, where `run` is the
-project's one subprocess function (list of arguments, never a shell), which is owned by the
-configuration/runner ticket and wired in by the Launcher. `apply.py` never builds a shell string
-and issues exactly `["sudo", "-n", "/usr/lib/tv-nook/tv-nook-policy-helper"]`.
+project's one subprocess function `runner.run` (list of arguments, never a shell), wired in by the
+Launcher. `apply.py` never builds a shell string and issues exactly
+`["sudo", "-n", "/usr/lib/tv-nook/tv-nook-policy-helper"]`.
 
 **Root and imports.** The helper runs as root, so the package it imports must live in a
 root-owned folder (the packaging phase installs it into `/usr/lib/python3/dist-packages`), and the
@@ -101,8 +106,8 @@ the real machine shows any name Brave does not recognise (part of the manual che
   domains, no duplicates, in Tile order.
 
 The Tiles file is `{"tiles": [{"id", "name", "url", "allow"}, ...]}`. `allow` is the Extra
-allowed domains. Where the file lives (the fixed `tiles.json` path) is decided by the caller and
-passed in; that choice belongs to the configuration phase.
+allowed domains. The caller passes the file's location in; the fixed production path is
+`TILES_FILE` in `paths.py`. With a Policy step, add/edit/remove are transactions (see above).
 
 ### Tile ids
 
@@ -150,3 +155,48 @@ updating `python3-tldextract`.
 Windows has no equivalent file, so the tests could not run there, and we would have to write and
 maintain our own parser. `tldextract` pulls in `idna`, `requests`, `requests-file` and `filelock`;
 all are packaged in Debian, and since downloads are disabled the networking ones are never used.
+
+## The subprocess boundary (`runner.py`)
+
+`run(args, timeout=None, background=False)` takes a **list** of arguments and returns
+`Result(returncode, stdout, stderr)`. A string, a non-list or a non-string argument raises
+`TypeError` before anything starts, and there is no shell anywhere, so text such as `a; rm -rf /`
+is just one more argument. A missing program is a `Result` with code 127 and a timeout is code 124,
+so callers handle failures in one way. `background=True` starts the command on its own and returns at
+once; that is how an App is launched. All Sway, Browser and Settings code uses only this function.
+
+`FakeRunner` has the same `run()`. Tests call `fake.answer(args, stdout=...)` to prepare a reply for
+an exact argument list (several answers for one command play in order, the last repeats), run the
+code, and assert on `fake.calls`, the list of every argument list issued. Commands with no prepared
+answer succeed with empty output.
+
+## The Browser (`browser.py`)
+
+`Browser(config, data_dir, run=..., sleep=..., close_timeout=5.0, poll_interval=0.5)`:
+
+* `launch_command(tile_id, url)` returns exactly
+  `brave-browser --ozone-platform=wayland --user-data-dir=<data dir> --profile-directory=<Tile id>
+  --app=<url>` followed by the configured extra flags. The Tile id must be a plain slug and the URL
+  must be http or https. Any extra flag mentioning `sandbox` is refused: the sandbox is always on.
+  The `--app=<url>` form is used (not a bare URL) so a URL can never be read as an option.
+* `launch(tile_id, url)` first calls `close()` (the stale check), then starts Brave in the
+  background. A lingering browser would otherwise swallow the new App.
+* `close()` returns `"not running"`, `"graceful"` or `"forced"`. It lists processes with
+  `ps -eo pid=,args=` and takes every process whose arguments contain exactly
+  `--user-data-dir=<data dir>` (Brave's helper processes carry the same flag; a similar directory
+  such as `<data dir>-backup` does not match). It sends `kill -TERM` to the main process only (the
+  one without `--type=`), polls the listing every `poll_interval` for `close_timeout` seconds, then
+  runs `kill -KILL` on every process left for that directory. If only helper processes remain, it
+  goes straight to the force-kill. If a force-kill fails and a process is still listed, it raises
+  `BrowserError`, and `launch()` does not start a new App.
+* If `ps` itself fails the Browser raises rather than guess whether Brave is running.
+
+The shared data directory is `/home/<user>/.config/tv-nook/browser` (`default_data_dir(config)`);
+that is what the Launcher passes to `TilesStore` as `browser_data_dir`. The fixed Tiles file path
+is in `paths.py` (see the Tiles-to-Policy section above).
+
+### Open questions
+
+Two things can only be answered on the real machine. They are written once, as two `TODO(...)`
+lines at the top of `browser.py`, and nowhere else: whether SIGTERM makes Brave exit fully, and the
+extra-flags default for GPU video decoding (empty for now).

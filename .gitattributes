@@ -1,4 +1,6 @@
-# Files that run on Linux (a root script, a sudoers rule) must keep Unix line endings,
-# even when checked out on Windows.
+# Files that run on Linux (a root script, a sudoers rule, shell scripts, config read by a
+# shell) must keep Unix line endings, even when checked out on Windows.
 scripts/* text eol=lf
 share/** text eol=lf
+*.conf text eol=lf
+*.sh text eol=lf

@@ -7,6 +7,7 @@ Every folder has a README that explains each file in it.
 | Item | What it is |
 | --- | --- |
 | `src/` | The Python code (`src/tvnook`). |
+| `config/` | Settings installed for the owner to edit (`tv-nook.conf`, a conffile). |
 | `share/` | Data files the package installs: the static base Policy and the sudoers rule. |
 | `scripts/` | Executable entry points the package installs: the root Policy helper. |
 | `tests/` | pytest tests. |

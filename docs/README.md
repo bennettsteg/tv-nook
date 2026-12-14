@@ -5,4 +5,5 @@
 | `adr/` | Architecture decision records: choices that are costly to reverse. |
 | `agents/` | Settings for the AI agent skills used on this repo (issue tracker, labels, domain docs). |
 | `checklist-phase-1.md` | The short manual checklist for phase 1 (Tiles, Domains and Presets). |
+| `checklist-phase-2-browser.md` | The short manual checklist for the configuration and Browser phase (config file, runner, launch and close an App). |
 | `checklist-policy.md` | The short manual checklist for the Policy helper and Tile transactions. |
