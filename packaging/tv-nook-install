@@ -1,0 +1,309 @@
+#!/bin/bash
+# tv-nook-install: the generic, repeatable setup steps of the TV Nook package.
+#
+# Installed as /usr/lib/tv-nook/tv-nook-install. The package's postinst runs it after every
+# install and upgrade; the owner can run it by hand after editing TV_USER or TV_TTY in
+# /etc/tv-nook/tv-nook.conf (those two are read here, at install time, because systemd cannot
+# read them while the service starts):  sudo /usr/lib/tv-nook/tv-nook-install
+#
+# It is IDEMPOTENT: every step first checks whether it is already done, so running it twice
+# (or on every upgrade) changes nothing the second time. It never touches the Tiles file, the
+# user's home, or an existing user. It never downloads anything.
+#
+# What it does, in order:
+#   1. creates the user only if missing (an existing user is never changed)
+#   2. creates /var/lib/tv-nook (writable by the user) and the Policy folder
+#   3. enables lingering for the user (so /run/user/<uid> exists at boot)
+#   4. installs the sudoers rule and the polkit rule, for the configured user
+#   5. detects container versus bare metal and writes the service drop-in (and, in a
+#      container, the seatd drop-in); enables the service
+#   6. builds the Policy with the root helper
+# Container and hardware steps (the /run/udev mount, HDMI sound) are NOT here: they belong to
+# the separate setup command.
+#
+# DPKG_ROOT: like Debian's own scripts, every file path is relative to ${DPKG_ROOT:-} so the
+# tests can install into a scratch folder. The commands that act on the running system
+# (useradd, loginctl, systemctl, ...) are not redirected: the tests put stand-ins for them
+# first on PATH. Outside the tests DPKG_ROOT is empty.
+
+set -euo pipefail
+
+root="${DPKG_ROOT:-}"
+root="${root%/}"
+
+# Defaults, overridden by the config file below. They match config/tv-nook.conf.
+TV_USER="tv"
+TV_TTY="tty1"
+
+changed=0
+tmp=""
+tmpfiles=()
+
+say() {
+    echo "tv-nook: $*"
+}
+
+die() {
+    echo "tv-nook: error: $*" >&2
+    exit 1
+}
+
+cleanup() {
+    local file
+    for file in "${tmpfiles[@]}"; do
+        rm -f -- "${file}"
+    done
+}
+trap cleanup EXIT
+
+# put_file TEMPFILE DEST MODE: move TEMPFILE to DEST unless DEST already has the same content.
+# Either way DEST ends with MODE. Sets `changed` only when DEST really changed.
+put_file() {
+    local tmp="${1}" dest="${2}" mode="${3}"
+    if [ -f "${dest}" ] && [ ! -L "${dest}" ] && cmp -s -- "${tmp}" "${dest}"; then
+        rm -f -- "${tmp}"
+        chmod "${mode}" "${dest}"
+        return 0
+    fi
+    chmod "${mode}" "${tmp}"
+    mv -f -- "${tmp}" "${dest}"
+    changed=1
+}
+
+# new_temp DEST: sets `tmp` to a fresh temporary file next to DEST (same folder, so the move
+# is atomic). The name contains a dot, so sudo and systemd ignore it while it exists. Not run
+# in a subshell, so the cleanup trap knows the file.
+new_temp() {
+    tmp="$(mktemp -- "${1}.XXXXXX")"
+    tmpfiles+=("${tmp}")
+}
+
+# remove_file FILE: delete a file we generated earlier, if there.
+remove_file() {
+    if [ -e "${1}" ] || [ -L "${1}" ]; then
+        rm -f -- "${1}"
+        changed=1
+    fi
+}
+
+systemd_running() {
+    [ -d "${root}/run/systemd/system" ]
+}
+
+# --- Configuration ----------------------------------------------------------------
+
+conf="${root}/etc/tv-nook/tv-nook.conf"
+if [ -f "${conf}" ]; then
+    # The file is plain KEY="value" lines (see config/README.md), valid shell on purpose.
+    # shellcheck source=/dev/null
+    . "${conf}"
+fi
+
+# The same patterns launcher/tvnook/config.py applies. A bad value stops here, before anything
+# is changed, because these values end up in unit files and sudoers.
+[[ "${TV_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "TV_USER in ${conf} is not a valid user name"
+[[ "${TV_TTY}" =~ ^(tty[0-9]{1,2})?$ ]] || die "TV_TTY in ${conf} must be empty or like tty1"
+
+# --- Container or bare metal ------------------------------------------------------
+
+# `systemd-detect-virt --container` prints "none" and exits 1 on bare metal. Only that clean
+# answer counts as bare metal; any other result is treated as a container, the same rule as
+# launcher/tvnook/container.py (seatd also works on bare metal, logind does not in a container).
+virt_status=0
+systemd-detect-virt --container >/dev/null 2>&1 || virt_status=$?
+if [ "${virt_status}" -eq 1 ]; then
+    in_container=0
+    say "bare metal: using logind"
+else
+    in_container=1
+    say "container: using seatd"
+fi
+
+# --- 1. The user ------------------------------------------------------------------
+
+if getent passwd "${TV_USER}" >/dev/null; then
+    say "user ${TV_USER} exists, leaving it as it is"
+else
+    # Only groups that exist on this machine. The user needs them to open the screen, sound
+    # and the remote when seatd (not logind) hands out the devices. seatd's own group is
+    # called _seatd on Debian and Ubuntu, seat elsewhere.
+    groups=""
+    for group in audio video render input _seatd seat; do
+        if getent group "${group}" >/dev/null; then
+            groups="${groups:+${groups},}${group}"
+        fi
+    done
+    useradd_args=(--create-home --shell /bin/bash --comment "TV Nook")
+    if [ -n "${groups}" ]; then
+        useradd_args+=(--groups "${groups}")
+    fi
+    useradd "${useradd_args[@]}" "${TV_USER}"
+    say "created user ${TV_USER}"
+fi
+uid="$(getent passwd "${TV_USER}" | cut -d: -f3)"
+[[ "${uid}" =~ ^[0-9]+$ ]] || die "cannot find the numeric id of ${TV_USER}"
+
+# --- 2. Default folders -----------------------------------------------------------
+
+# The Tiles file and the icons live here, so the user must be able to write to it. Only the
+# folders are created and owned: the Tiles file inside is the user's and is never touched
+# (the Launcher copies the Presets into it on first run).
+for dir in "${root}/var/lib/tv-nook" "${root}/var/lib/tv-nook/icons"; do
+    install -d -m 0755 -- "${dir}"
+    chown "${TV_USER}:" -- "${dir}"
+done
+# Where Brave looks for the generated Policy.
+install -d -m 0755 -- "${root}/etc/brave/policies/managed"
+
+# --- 3. Lingering -----------------------------------------------------------------
+
+# Lingering makes systemd start the user's manager (and create /run/user/<uid>) at boot
+# instead of at login. That is what the service waits for. systemd records it as a file.
+linger_file="${root}/var/lib/systemd/linger/${TV_USER}"
+if [ -e "${linger_file}" ]; then
+    say "lingering already enabled for ${TV_USER}"
+else
+    if loginctl enable-linger "${TV_USER}"; then
+        say "enabled lingering for ${TV_USER}"
+    else
+        # logind is not reachable (for example while building an image). The file is exactly
+        # what `loginctl enable-linger` writes, so the next boot picks it up.
+        install -d -m 0755 -- "${root}/var/lib/systemd/linger"
+        : >"${linger_file}"
+        say "logind not reachable: enabled lingering for ${TV_USER} by writing its file"
+    fi
+fi
+
+# --- 4. sudoers and polkit rules --------------------------------------------------------
+
+# The package ships both rules written for the user `tv`; here the configured user is put in.
+share="${root}/usr/share/tv-nook"
+
+if [ -f "${share}/sudoers" ]; then
+    install -d -m 0750 -- "${root}/etc/sudoers.d"
+    dest="${root}/etc/sudoers.d/tv-nook"
+    new_temp "${dest}"
+    sed "s/^tv ALL=/${TV_USER} ALL=/" "${share}/sudoers" >"${tmp}"
+    # A broken sudoers file would lock everyone out of sudo, so it is checked first.
+    if ! visudo -c -f "${tmp}" >/dev/null; then
+        die "the generated sudoers rule is not valid; not installing it"
+    fi
+    put_file "${tmp}" "${dest}" 0440
+fi
+
+if [ -f "${share}/polkit.rules" ]; then
+    install -d -m 0755 -- "${root}/etc/polkit-1/rules.d"
+    dest="${root}/etc/polkit-1/rules.d/50-tv-nook.rules"
+    new_temp "${dest}"
+    sed "s/subject\\.user == \"tv\"/subject.user == \"${TV_USER}\"/" "${share}/polkit.rules" >"${tmp}"
+    put_file "${tmp}" "${dest}" 0644
+fi
+
+# --- 5. The service ---------------------------------------------------------------------
+
+dropin_dir="${root}/etc/systemd/system/tv-nook.service.d"
+install -d -m 0755 -- "${dropin_dir}"
+dest="${dropin_dir}/10-tv-nook.conf"
+new_temp "${dest}"
+{
+    echo "# Written by /usr/lib/tv-nook/tv-nook-install from /etc/tv-nook/tv-nook.conf."
+    echo "# Do not edit: change the config file and run tv-nook-install again."
+    echo "[Unit]"
+    # The user's runtime directory (/run/user/<uid>) must exist before Sway starts.
+    echo "Requires=user-runtime-dir@${uid}.service"
+    echo "After=user-runtime-dir@${uid}.service"
+    if [ "${in_container}" -eq 1 ]; then
+        echo "Wants=seatd.service"
+    fi
+    if [ -n "${TV_TTY}" ]; then
+        # The console is taken from its login prompt for as long as Sway runs.
+        echo "Conflicts=getty@${TV_TTY}.service"
+        echo "After=getty@${TV_TTY}.service"
+    fi
+    echo
+    echo "[Service]"
+    echo "User=${TV_USER}"
+    echo "Environment=XDG_RUNTIME_DIR=/run/user/${uid}"
+    echo "Environment=XDG_SESSION_TYPE=wayland"
+    if [ "${in_container}" -eq 1 ]; then
+        echo "Environment=LIBSEAT_BACKEND=seatd"
+    else
+        # Bare metal: a login PAM session registers with logind, which hands out the devices.
+        echo "Environment=LIBSEAT_BACKEND=logind"
+        echo "PAMName=login"
+    fi
+    # TODO(tty in lxc): does the service need a real TTY in the unprivileged LXC? Test with
+    #     TV_TTY="tty1" and with TV_TTY="" in /etc/tv-nook/tv-nook.conf and keep what works.
+    #     Bare metal needs the TTY; a container gets it only if the config file asks for it.
+    if [ -n "${TV_TTY}" ]; then
+        echo "TTYPath=/dev/${TV_TTY}"
+        echo "TTYReset=yes"
+        echo "TTYVHangup=yes"
+        echo "TTYVTDisallocate=yes"
+        echo "StandardInput=tty-fail"
+        echo "UtmpIdentifier=${TV_TTY}"
+        echo "UtmpMode=user"
+    fi
+} >"${tmp}"
+put_file "${tmp}" "${dest}" 0644
+
+seatd_dropin="${root}/etc/systemd/system/seatd.service.d/tv-nook.conf"
+seatd_changed=0
+if [ "${in_container}" -eq 1 ]; then
+    # Without a virtual terminal seatd must not wait for one (SEATD_VTBOUND=0).
+    install -d -m 0755 -- "${seatd_dropin%/*}"
+    new_temp "${seatd_dropin}"
+    {
+        echo "# Written by /usr/lib/tv-nook/tv-nook-install: seatd in a container has no VT."
+        echo "[Service]"
+        echo "Environment=SEATD_VTBOUND=0"
+    } >"${tmp}"
+    before="${changed}"
+    put_file "${tmp}" "${seatd_dropin}" 0644
+    if [ "${changed}" -ne "${before}" ]; then
+        seatd_changed=1
+    fi
+else
+    # Moved from a container to bare metal: logind is used, so the seatd drop-in goes.
+    if [ -e "${seatd_dropin}" ]; then
+        remove_file "${seatd_dropin}"
+        rmdir --ignore-fail-on-non-empty -- "${seatd_dropin%/*}"
+    fi
+fi
+
+if [ "${changed}" -eq 1 ] && systemd_running; then
+    systemctl daemon-reload
+fi
+if [ "${seatd_changed}" -eq 1 ] && systemd_running; then
+    # Nobody is connected to seatd yet on a first install; this makes it read the drop-in.
+    systemctl try-restart seatd.service
+fi
+if [ "${in_container}" -eq 1 ] && ! systemctl is-enabled --quiet seatd.service; then
+    systemctl enable seatd.service
+fi
+# Enabled, not started: the Sway session takes over the screen, so the owner starts it with
+# `systemctl start tv-nook` or a reboot, after the hardware setup.
+if ! systemctl is-enabled --quiet tv-nook.service; then
+    systemctl enable tv-nook.service
+    say "enabled tv-nook.service (starts at boot)"
+fi
+
+# --- 6. The Policy ----------------------------------------------------------------------
+
+# Last, so a problem here (an unreadable Tiles file) cannot stop the steps above. The helper
+# re-validates every URL; on error it leaves the previous Policy untouched.
+helper="${root}/usr/lib/tv-nook/tv-nook-policy-helper"
+if [ -n "${root}" ]; then
+    # The helper's paths are fixed on purpose and cannot follow DPKG_ROOT; in a scratch root
+    # only a stand-in named by the tests may run, never the real helper.
+    helper="${TV_NOOK_POLICY_HELPER:-}"
+fi
+if [ -z "${helper}" ]; then
+    say "scratch root: not building the Policy"
+elif "${helper}"; then
+    say "built the browser Policy"
+else
+    die "the Policy helper failed (see its message above); the previous Policy, if any, is unchanged. Fix the Tiles file and run tv-nook-install again"
+fi
+
+say "done"

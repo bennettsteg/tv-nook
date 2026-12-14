@@ -148,7 +148,8 @@ Launcher. `apply.py` never builds a shell string and issues exactly
 `["sudo", "-n", "/usr/lib/tv-nook/tv-nook-policy-helper"]`.
 
 **Root and imports.** The helper runs as root, so the package it imports must live in a
-root-owned folder (the packaging phase installs it into `/usr/lib/python3/dist-packages`), and the
+root-owned folder (the package installs it into `/usr/lib/python3/dist-packages`, owned by root,
+without the test double `fake_runner.py`), and the
 script starts Python with `-I`. Do not `pip install -e` into a place the `tv` user can write for
 a real install.
 
@@ -372,7 +373,8 @@ it draws the letter square instead.
 
 **Where the Tiles file lives** is `paths.TILES_FILE` (`/var/lib/tv-nook/tiles.json`), the fixed path
 the root Policy helper reads. The Launcher only reads it and, on first run, copies the Presets into
-it; the folder must be writable by the `tv` user (a packaging ticket). `--tiles` overrides the path
+it; the folder must be writable by the `tv` user (`tv-nook-install` creates it, owned by that
+user, and never touches the file inside). `--tiles` overrides the path
 for trying the Launcher out. First run does not run the Policy step: install and upgrade already
 build the Policy from the Presets when there is no Tiles file.
 
@@ -439,7 +441,7 @@ A Tile gets its icon from its own website. `IconStore(icons_dir, bundled_dir)` d
   by GTK; this keeps it away from files nobody vouched for.
 * **Store**: one file per Tile id, `<icons_dir>/<Tile id>.png` or `.ico` (the default folder is
   `paths.ICONS_DIR`, `/var/lib/tv-nook/icons`, owned by the `tv` user like the Tiles file; the
-  packaging ticket creates it). Storing a new icon removes the other extension, so there is never
+  `tv-nook-install` creates it). Storing a new icon removes the other extension, so there is never
   more than one. A rename keeps the icon because the id does not change. If a refresh finds nothing,
   the old icon is deleted: it belonged to the old address.
 * **Presets** use the PNGs in `data/icons/` (installed to `paths.BUNDLED_ICONS_DIR`,

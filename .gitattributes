@@ -7,3 +7,6 @@ data/** text eol=lf
 *.png binary
 *.conf text eol=lf
 *.sh text eol=lf
+# The package scripts, control files and unit run on Linux, and `control` and `conffiles` are
+# read by dpkg: Unix line endings always.
+packaging/** text eol=lf
