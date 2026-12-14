@@ -1,4 +1,4 @@
-# src/tvnook
+# launcher/tvnook
 
 The Python package. It holds the pure logic that turns a Tile into what the browser may
 visit (Domains, Tiles, Presets), the Tiles-to-Policy path (the Policy builder, the root helper and

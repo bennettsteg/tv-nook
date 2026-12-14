@@ -16,7 +16,7 @@ from tvnook.helper import Paths, PolicyError, rebuild_policy
 from tvnook.paths import HELPER_FILE
 from tvnook.tiles import TilesError, TilesStore
 
-REAL_BASE = Path(__file__).parent.parent / "share" / "policy" / "policy-base.json"
+REAL_BASE = Path(__file__).parent.parent.parent / "data" / "policy" / "policy-base.json"
 
 
 @pytest.fixture

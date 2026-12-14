@@ -14,7 +14,7 @@ import pytest
 from tvnook.helper import Paths, main
 from tvnook.tiles import TilesStore
 
-REAL_BASE = Path(__file__).parent.parent / "share" / "policy" / "policy-base.json"
+REAL_BASE = Path(__file__).parent.parent.parent / "data" / "policy" / "policy-base.json"
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-# share/policy
+# data/policy
 
 | File | What it is |
 | --- | --- |
@@ -9,7 +9,7 @@ JSON cannot hold comments, so here is what each group of settings is for:
 | Settings | Why |
 | --- | --- |
 | `URLBlocklist: ["*"]` | Block every URL by default. Only the generated Allowlist gets through. |
-| `URLAllowlist: [brave://settings, brave://components]` | The browser's own pages, needed for Widevine setup. The helper appends the Tiles' domains after these. Whether the blanket block really lets these through is an open question (see `src/tvnook/policy.py`). |
+| `URLAllowlist: [brave://settings, brave://components]` | The browser's own pages, needed for Widevine setup. The helper appends the Tiles' domains after these. Whether the blanket block really lets these through is an open question (see `launcher/tvnook/policy.py`). |
 | `DefaultPopupsSetting: 2` | 2 means block: no popups. |
 | `DefaultNotificationsSetting: 2`, `DefaultGeolocationSetting: 2` | Deny notification and location prompts. |
 | `BackgroundModeEnabled: false` | Brave quits when its last window closes (ADR-0002). |

@@ -6,11 +6,9 @@ Every folder has a README that explains each file in it.
 
 | Item | What it is |
 | --- | --- |
-| `src/` | The Python code (`src/tvnook`). |
+| `launcher/` | The Python code (`launcher/tvnook`), its tests (`launcher/tests`) and the installed entry-point scripts (`launcher/scripts`). |
 | `config/` | Settings installed for the owner to edit (`tv-nook.conf`, a conffile). |
-| `share/` | Data files the package installs: the static base Policy and the sudoers rule. |
-| `scripts/` | Executable entry points the package installs: the root Policy helper. |
-| `tests/` | pytest tests. |
+| `data/` | Static data files the package installs: the base Policy and the sudoers rule. |
 | `docs/` | Decisions (`adr/`), agent settings (`agents/`) and manual checklists. |
 | `GLOSSARY.md` | The project vocabulary: Tile, Preset, App, Launcher, Home, Allowlist and so on. |
 | `CLAUDE.md` | Pointers for AI agents working on the repo. |
@@ -33,4 +31,4 @@ python -m venv .venv
 ```
 
 On Linux, `shellcheck $(git ls-files '*.sh')` checks the shell scripts (run it in WSL or Docker on
-Windows). The one runtime dependency, `tldextract`, is explained in `src/tvnook/README.md`.
+Windows). The one runtime dependency, `tldextract`, is explained in `launcher/tvnook/README.md`.

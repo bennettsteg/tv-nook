@@ -11,8 +11,8 @@ Files that are installed onto the machine as settings the owner may edit.
 It is plain `KEY=value` lines, which is also valid shell. Three kinds of reader use it:
 
 * shell scripts and the systemd service `source` it (or load it with `EnvironmentFile=`);
-* Python reads it with `tvnook.config.load_config()` (`src/tvnook/config.py`);
-* `tests/test_config.py` loads the shipped file both ways and checks they agree.
+* Python reads it with `tvnook.config.load_config()` (`launcher/tvnook/config.py`);
+* `launcher/tests/test_config.py` loads the shipped file both ways and checks they agree.
 
 To keep the readers in agreement, a value may not contain `$`, a backtick, a quote or a backslash
 inside it, and each value is checked against a pattern (for example the remote ids are four hex

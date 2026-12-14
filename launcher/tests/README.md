@@ -1,4 +1,4 @@
-# tests
+# launcher/tests
 
 Run everything with `pytest` from the repo root (see the root README for setup).
 

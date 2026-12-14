@@ -15,7 +15,7 @@ fixed paths are only used on the real machine.
    from tvnook.tiles import TilesStore
 
    p = Paths(
-       Path("demo/tiles.json"), Path("share/policy/policy-base.json"), Path("demo/out/tv-nook.json")
+       Path("demo/tiles.json"), Path("data/policy/policy-base.json"), Path("demo/out/tv-nook.json")
    )
    s = TilesStore("demo/tiles.json")
    s.first_run()
@@ -25,10 +25,10 @@ fixed paths are only used on the real machine.
    ```
 
    Delete the `demo` folder afterwards.
-4. Linux only: `visudo -c -f share/sudoers/tv-nook` says the file is fine.
+4. Linux only: `visudo -c -f data/sudoers/tv-nook` says the file is fine.
 5. Linux only: in a scratch folder, `ln -s` the Tiles file somewhere else and run step 3's helper
    call: it must fail with "symlink" and write no Policy.
-6. Check the open questions are in one place: `grep -n "TODO(hardware)" src/tvnook/policy.py`
+6. Check the open questions are in one place: `grep -n "TODO(hardware)" launcher/tvnook/policy.py`
    shows two hits (Brave pickup speed; settings pages and Widevine).
 7. On the real LXC, after the packaging phase installs the files: as `tv`, run
    `sudo -n /usr/lib/tv-nook/tv-nook-policy-helper` (works, no password) and

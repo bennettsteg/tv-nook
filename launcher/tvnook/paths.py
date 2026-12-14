@@ -16,5 +16,5 @@ BASE_POLICY_FILE = "/usr/share/tv-nook/policy-base.json"
 # The Policy Brave actually reads: base + Allowlist + Shields. Written only by the helper.
 GENERATED_POLICY_FILE = "/etc/brave/policies/managed/tv-nook.json"
 
-# The one command the sudoers rule lets the `tv` user run (see share/sudoers/tv-nook).
+# The one command the sudoers rule lets the `tv` user run (see data/sudoers/tv-nook).
 HELPER_FILE = "/usr/lib/tv-nook/tv-nook-policy-helper"

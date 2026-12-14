@@ -25,6 +25,6 @@ LXC or bare metal) with Brave installed and Sway running as the `tv` user.
    grep user-data-dir` shows no Brave left. Launch the same Tile again: you are still signed in.
 7. Launch an App, then start a second one with `.launch(...)` for a different Tile without
    closing: the first browser is closed and only the second App is open (the stale check works).
-8. Answer the two open questions in `src/tvnook/browser.py` (`grep -n TODO src/tvnook/browser.py`
+8. Answer the two open questions in `launcher/tvnook/browser.py` (`grep -n TODO launcher/tvnook/browser.py`
    shows exactly two hits): in step 6, did the close return `"graceful"` or `"forced"`? And which
    extra flags give hardware video decoding (try a 1080p video with `chrome://gpu` open)?
