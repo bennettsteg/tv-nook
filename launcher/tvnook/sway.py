@@ -13,18 +13,28 @@ TODO(window identifier): what exactly is the Sway `app_id` of a Brave App opened
      nothing else. (Check with: swaymsg -t get_tree | grep app_id)
 """
 
+import argparse
 import json
 import re
+import sys
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from tvnook import runner
+from tvnook.paths import TILES_FILE
+from tvnook.tiles import TilesError, TilesStore
 from tvnook.widevine import WIDEVINE_SETTINGS_URL
 
 # The Launcher's Sway app_id. The Launcher (GTK4) must set the same application id.
 LAUNCHER_APP_ID = "tv-nook-launcher"
+# The debug terminal's app_id. The Sway config starts it with `foot --app-id <this>`, and
+# the one-App rule leaves it alone so the owner can fix the machine from the sofa. Home
+# still closes it, like any window that is not the Launcher.
+DEBUG_TERMINAL_APP_ID = "tv-nook-debug"
 # What every Brave window's app_id starts with (see the TODO above).
 BRAVE_PREFIX = "brave-"
+
+KEPT_APP_IDS = (LAUNCHER_APP_ID, DEBUG_TERMINAL_APP_ID)
 
 GET_TREE = ["swaymsg", "-t", "get_tree", "-r"]
 SUBSCRIBE = ["swaymsg", "-t", "subscribe", '["window"]']
@@ -81,7 +91,7 @@ class Sway:
         hosts -= {""}
         apps = [w for w in windows if is_app_window(w, hosts)]
         keep = min(apps, key=lambda w: w.id) if apps else None
-        extras = [w for w in windows if w.app_id != LAUNCHER_APP_ID and w != keep]
+        extras = [w for w in windows if w.app_id not in KEPT_APP_IDS and w != keep]
         for window in extras:
             self.close(window)
         return extras
@@ -148,3 +158,29 @@ def _walk(node):
 def hostname_of(url):
     """The lowercase hostname in `url` (no port), or "" if there is none."""
     return (urlsplit(url).hostname or "").lower()
+
+
+def main(argv=None, *, run=runner.run, tiles_file=TILES_FILE, stop=lambda: False):
+    """Entry point of the one-App watcher: `python3 -m tvnook.sway`.
+
+    The Sway config starts it through the respawn loop. It runs until Sway goes away.
+    Returns an exit code (never, in production, unless something is wrong): 1 with a
+    message on stderr if Sway or the Tiles file cannot be read. An unreadable Tiles
+    file ends the watcher rather than counting as "no Tiles", which would close every App.
+    """
+    parser = argparse.ArgumentParser(
+        description="Close every window that is not the Launcher or the one App of a Tile."
+    )
+    parser.add_argument("--tiles", default=str(tiles_file), help="Tiles file to read")
+    args = parser.parse_args(argv)
+    store = TilesStore(args.tiles)
+    try:
+        Sway(run=run).watch(store.load, stop=stop)
+    except (SwayError, TilesError) as error:
+        print(f"tv-nook sway watcher: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

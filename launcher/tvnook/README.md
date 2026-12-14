@@ -14,7 +14,7 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `tiles.py` | The Tiles store. Reads and writes the user's Tiles file (atomic write), validates a Tile (name, URL, Extra allowed domains), generates the permanent Tile id, copies the Presets on first run, builds the Allowlist from all Tiles, and runs add/edit/remove as transactions with the Policy step. |
 | `presets.py` | The four Presets (YouTube, Netflix, Twitch, Prime Video) and the single TODO about their Extra allowed domains. |
 | `atomicfile.py` | `write_atomic()`: write a temporary file next to the target, flush it, rename it over the target. Used for the Tiles file and the generated Policy. |
-| `paths.py` | The fixed file locations (Tiles file, base Policy, generated Policy, helper). Plain constants, never read from config or environment. |
+| `paths.py` | The fixed file locations (Tiles file, base Policy, generated Policy, helper, respawn loop). Plain constants, never read from config or environment. |
 | `policy.py` | The Policy builder: static base Policy + Tiles -> Policy dict. Also holds the two open-question TODOs of this phase. |
 | `helper.py` | The root Policy helper: its entry point `main()` and `rebuild_policy()`. |
 | `apply.py` | `sudo_policy_step(run)`: the Policy step the Launcher hands to `TilesStore`; runs the helper through `sudo -n`. |
@@ -22,9 +22,11 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `runner.py` | The subprocess boundary: `run(args)` is the only way any code starts an external command. |
 | `fake_runner.py` | `FakeRunner`, the stand-in for `run()` that tests inject. |
 | `browser.py` | The Browser: builds the Brave launch command, checks for a stale browser, closes gracefully then force-kills. Holds the two open-question TODOs. |
-| `sway.py` | Sway: lists windows, closes a window, enforces "at most one App" and watches for new windows, all through `swaymsg` via the runner. Holds the window-identifier TODO. |
+| `sway.py` | Sway: lists windows, closes a window, enforces "at most one App" and watches for new windows, all through `swaymsg` via the runner. `python3 -m tvnook.sway` runs the watcher in the session. Holds the window-identifier TODO. |
+| `remote.py` | The remote setup (`python3 -m tvnook.remote`): turns the vendor and product ids from the config file (hex) into Sway's decimal input identifier and enables the remote's inputs. |
 | `home.py` | The Home command (`python3 -m tvnook.home`): closes every non-Launcher window, waits, then force-kills Brave. |
 | `close.py` | The Close command (`python3 -m tvnook.close`): closes the focused window gracefully, never the Launcher. |
+| `icons.py` | Tile icons: `http_fetch` (the one place that touches the network: timeout, size cap, same host only), `IconStore` (finds the largest icon on the Tile's own site, falls back to `/favicon.ico`, stores one file per Tile id, knows the Presets' bundled icons). See "Icons" below. |
 | `launcher_model.py` | The Launcher's logic with no GTK: which Tile is selected, what Enter and a click launch, how a Tile without an icon looks, how many columns fit, the hint text, loading the Tiles (Presets on first run). Fully tested. |
 | `tile_editor.py` | Add Tile, Edit and Remove without GTK: the dialogs' state (`TileForm`, `ChoiceDialog`), what each key does in them, and saving through the `TilesStore` transactions. Fully tested. |
 | `launcher_dialogs.py` | The GTK 4 widgets that draw those dialogs over the Launcher window. Thin; not automatically tested (see `docs/checklist-phase-4-tiles.md`). |
@@ -300,14 +302,21 @@ most about 3 s plus the Browser's 5 s before the kill.
 one `swaymsg [con_id=N] kill`, and does nothing if the focused window is the Launcher or nothing is
 focused. It never force-kills anything: use Home for that.
 
-Both commands print a message on stderr and exit 1 on a Sway, Browser or config error, and exit 0
-otherwise. Sway key bindings (a later ticket) look like:
+**The watcher** (`python3 -m tvnook.sway`, `main()`): runs `Sway.watch()` against the Tiles file
+(`--tiles` overrides it), so a Tile added or removed while it runs counts. With no Tiles file yet
+the Presets decide. An unreadable Tiles file ends the watcher with a message and exit 1 instead of
+meaning "no Tiles", which would close every App; the respawn loop starts it again. Windows with
+the app id `DEBUG_TERMINAL_APP_ID` (`tv-nook-debug`, the debug terminal) are never closed by the
+one-App rule, just like the Launcher, and they do not count as the App. Home and Close treat the
+terminal like any other non-Launcher window.
 
-```
-bindsym XF86HomePage exec python3 -m tvnook.home
-bindsym Super+Escape exec python3 -m tvnook.home
-bindsym <close key> exec python3 -m tvnook.close
-```
+**The remote** (`python3 -m tvnook.remote`, `remote.py`): Sway's config cannot read `tv-nook.conf`
+and names inputs `<vendor>:<product>:<name>` with decimal ids, so this converts the hex ids, lists
+Sway's inputs and runs `swaymsg input <id> events enabled` for each match. No ids in the config
+means it does nothing; a remote that is not plugged in is a message, not an error.
+
+Home and Close print a message on stderr and exit 1 on a Sway, Browser or config error, and exit 0
+otherwise. The key bindings are in `config/sway.conf` (see `config/README.md`).
 
 ### Open questions
 
@@ -335,8 +344,8 @@ The Launcher is split so that nearly everything can be tested without GTK.
 * If the Browser refuses (`BrowserError`, for example it cannot read the process list) the text goes
   to `message`, shown above the hint bar until the next key press. The Launcher never crashes on it.
 
-Helpers in the same file: `tile_look(tile)` (a Tile has no icon until the Icons ticket, so it is
-drawn as its first letter on a coloured square; the colour comes from a hash of the Tile **id**, so
+Helpers in the same file: `tile_look(tile)` (a Tile with no stored icon is
+drawn as its first letter on a coloured square (see "Icons" below); the colour comes from a hash of the Tile **id**, so
 renaming never changes it), `columns_for_width(pixels)` (one column per 320 px, at least 2, at most
 8), `HINT` (the hint bar text; it lists only keys that work, so add to it as later tickets add keys),
 `load_tiles(store)` (copies the Presets on first run, then loads;
@@ -353,16 +362,19 @@ Its Sway `app_id` must be `sway.LAUNCHER_APP_ID` (`tv-nook-launcher`, imported, 
 and the one-App rule would treat the Launcher as an extra window and close it. GTK would reject that
 name as an application id (it needs a dot), so the window sets it as the program name instead
 (`GLib.set_prgname`) and the application has no id; this is checked in the manual checklist.
-Start it in the Sway session with `python3 -m tvnook.launcher`; `--config` and `--tiles` point it
-at other files for trying it out.
+Start it in the Sway session with `python3 -m tvnook.launcher`; `--config`, `--tiles`,
+`--icons-dir` and `--bundled-icons` point it at other files for trying it out. `config/sway.conf`
+does this through the respawn loop.
+The window background is a see-through dark (`rgba(16, 21, 27, 0.6)`) so Sway's wallpaper shows
+behind the Tiles; the text stays readable on it. Each cell asks `IconStore.path_for(tile)` for the
+Tile's icon and draws it in the 200 px square; if there is none, or the file cannot be decoded,
+it draws the letter square instead.
 
 **Where the Tiles file lives** is `paths.TILES_FILE` (`/var/lib/tv-nook/tiles.json`), the fixed path
 the root Policy helper reads. The Launcher only reads it and, on first run, copies the Presets into
 it; the folder must be writable by the `tv` user (a packaging ticket). `--tiles` overrides the path
 for trying the Launcher out. First run does not run the Policy step: install and upgrade already
 build the Policy from the Presets when there is no Tiles file.
-
-Not built here (later tickets): the Settings button, real icons, the wallpaper.
 
 ### Add, edit and remove Tiles (`tile_editor.py`, `launcher_dialogs.py`)
 
@@ -400,3 +412,48 @@ browser_data_dir=default_data_dir(config))` (the wiring the Policy ticket left o
 `TileEditor`. First run still copies the Presets without running the Policy step. With
 `--tiles` pointing at a scratch file on a machine without the sudoers rule, saving shows the
 "Policy could not be applied" error, which is the intended behaviour.
+
+## Icons (`icons.py`)
+
+A Tile gets its icon from its own website. `IconStore(icons_dir, bundled_dir)` does it:
+
+* **Fetch** (`http_fetch`, the one function that touches the network; it uses only the standard
+  library's `urllib`, so there is no new dependency). It refuses any URL that is not on the Tile's
+  own host, follows a redirect only if it stays on that host (http to https is fine; another host,
+  another port or a `file:` URL is refused, and nothing is requested from it), waits at most
+  5 seconds per operation, and reads at most 512 KiB of a page or 1 MiB of an image. A page that is
+  longer is cut off (the icon links are at the top); an image that is longer is refused. All
+  failures, including a server that answers with garbage, become one `FetchError`. "Same host"
+  (`host_key`) means the same hostname and the same port, where 80 and 443 count as "no port".
+  The whole search for one Tile also has a 10 second budget.
+* **Pick**: `<link rel="icon">`, `shortcut icon`, `apple-touch-icon` and `apple-touch-icon-precomposed`
+  tags of the Tile's page. The largest `sizes="WxH"` wins; a missing size counts as 0, except for
+  an apple-touch icon, which counts as 180 (what iOS assumes). SVG icons are skipped: the Launcher
+  cannot be sure to draw them. Icons on another host are not even requested. The best five are tried
+  in order; the first one that is really an image wins.
+* **Fall back**: if the page cannot be fetched or no declared icon works, `/favicon.ico` on the same
+  host is tried. If that fails too, nothing is stored and the Launcher draws the **letter square**
+  (first letter on a colour taken from the Tile id), so every Tile always looks right.
+* **Check what was downloaded**: only PNG and ICO are kept, decided by the file's own bytes and not
+  by what the site claims, and a PNG larger than 2048 x 2048 is refused. The image is later decoded
+  by GTK; this keeps it away from files nobody vouched for.
+* **Store**: one file per Tile id, `<icons_dir>/<Tile id>.png` or `.ico` (the default folder is
+  `paths.ICONS_DIR`, `/var/lib/tv-nook/icons`, owned by the `tv` user like the Tiles file; the
+  packaging ticket creates it). Storing a new icon removes the other extension, so there is never
+  more than one. A rename keeps the icon because the id does not change. If a refresh finds nothing,
+  the old icon is deleted: it belonged to the old address.
+* **Presets** use the PNGs in `data/icons/` (installed to `paths.BUNDLED_ICONS_DIR`,
+  `/usr/share/tv-nook/icons`) and are never fetched. `path_for(tile)` returns a stored icon first,
+  then the bundled one, but only while the Tile is still a Preset with its Preset address, so a
+  Tile edited to point at another site does not keep the old brand's icon.
+
+**Hooked into the Tiles store**: `TilesStore(path, ..., icons=IconStore(...))`. After a successful
+`add()`, the new Tile's icon is fetched; after `edit()`, it is fetched again if the URL changed (or
+if the Tile has no icon yet); `remove()` deletes it. This happens *after* the Tile is saved and its
+Policy applied, and `refresh()` never raises because of a website or a full disk, so an icon
+problem can never stop a Tile being saved (and a Tile whose Policy step failed fetches nothing).
+It blocks for at most about 10 seconds, so a window that is waiting should call `add()` and
+`edit()` from a worker thread.
+
+**Not done here**: Tiles saved before this ticket, or by hand, get their icon the next time they
+are edited (there is no background refresh at start-up).
