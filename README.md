@@ -8,6 +8,8 @@ Every folder has a README that explains each file in it.
 | --- | --- |
 | `src/` | The Python code (`src/tvnook`). |
 | `config/` | Settings installed for the owner to edit (`tv-nook.conf`, a conffile). |
+| `share/` | Data files the package installs: the static base Policy and the sudoers rule. |
+| `scripts/` | Executable entry points the package installs: the root Policy helper. |
 | `tests/` | pytest tests. |
 | `docs/` | Decisions (`adr/`), agent settings (`agents/`) and manual checklists. |
 | `GLOSSARY.md` | The project vocabulary: Tile, Preset, App, Launcher, Home, Allowlist and so on. |
@@ -15,6 +17,7 @@ Every folder has a README that explains each file in it.
 | `pyproject.toml` | Package metadata, dependencies, and pytest and ruff configuration. |
 | `.shellcheckrc` | ShellCheck configuration for the shell scripts that arrive in later phases. |
 | `.gitignore` | Files git should not track. |
+| `.gitattributes` | Keeps Unix line endings on the files that run on Linux. |
 | `install.sh` | Development install script (empty placeholder until the packaging phase). |
 | `LICENSE` | MIT. |
 
