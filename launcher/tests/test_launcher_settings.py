@@ -17,6 +17,17 @@ from tvnook.settings_model import SettingsModel
 from tvnook.sound import Sound
 from tvnook.tile_editor import TileEditor
 from tvnook.tiles import TilesStore
+from tvnook.wifi import Wifi
+
+WIFI_LIST = [
+    "nmcli",
+    "--terse",
+    "--fields",
+    "IN-USE,SSID,SECURITY,SIGNAL",
+    "device",
+    "wifi",
+    "list",
+]
 
 
 def tile(tile_id):
@@ -197,6 +208,23 @@ def test_a_launcher_built_without_settings_has_no_button():
 
     assert not model.settings_focused
     assert model.settings is None
+
+
+def test_typing_is_left_to_the_wifi_password_field_only_while_it_is_open():
+    fake = FakeRunner()
+    fake.answer(WIFI_LIST, stdout=" :Neighbour:WPA2:55\n")
+    config = Config()
+    browser = Browser(config, default_data_dir(config), run=fake.run, sleep=lambda _: None)
+    settings = SettingsModel(wifi=Wifi(run=fake.run))
+    model = LauncherModel([tile("t0")], browser, settings=settings)
+    assert model.typing is False
+
+    press(model, "Up", "Return", "Down", "Return", "Return")  # Settings > Wi-Fi > Neighbour
+    assert settings.typing is True
+    assert model.typing is True
+
+    press(model, "Escape")
+    assert model.typing is False
 
 
 def test_with_tile_editing_on_up_from_the_first_row_still_reaches_the_button(tmp_path):

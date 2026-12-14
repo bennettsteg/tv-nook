@@ -93,8 +93,10 @@ class LauncherModel:
 
     @property
     def typing(self):
-        """True while a form is open: keys other than Escape belong to its text fields."""
-        return isinstance(self.dialog, TileForm)
+        """True while a form or the Wi-Fi password field is open: keys other than Escape
+        belong to its text fields."""
+        asking = self.settings is not None and self.settings.typing
+        return isinstance(self.dialog, TileForm) or asking
 
     # --- input -------------------------------------------------------------------
 

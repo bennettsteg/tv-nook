@@ -27,6 +27,10 @@ from tvnook.tiles import ID_PATTERN
 BRAVE = "brave-browser"
 PS = ["ps", "-eo", "pid=,args="]
 PS_LINE = re.compile(r"^\s*(\d+)\s+(.*)$")
+# The Profile of the Browser setup window. Tile ids never contain "_" (tiles.ID_PATTERN),
+# so no Tile can have this Profile.
+SETUP_PROFILE = "_setup"
+SETUP_URL = re.compile(r"brave://[a-z]+(/[a-z0-9_-]+)*")
 
 
 class BrowserError(RuntimeError):
@@ -67,17 +71,7 @@ class Browser:
             raise BrowserError(f"'{tile_id}' is not a valid Tile id.")
         if not url.startswith(("http://", "https://")):
             raise BrowserError("Only http and https addresses can be opened.")
-        extra = list(self.config.brave_extra_flags)
-        if any("sandbox" in flag.lower() for flag in extra):
-            raise BrowserError("The Brave sandbox must stay on: remove it from the extra flags.")
-        return [
-            BRAVE,
-            "--ozone-platform=wayland",
-            f"--user-data-dir={self.data_dir}",
-            f"--profile-directory={tile_id}",
-            f"--app={url}",
-            *extra,
-        ]
+        return self._command(tile_id, url)
 
     def launch(self, tile_id, url):
         """Open the App for a Tile, first making sure no stale browser is left.
@@ -85,8 +79,37 @@ class Browser:
         A lingering browser would swallow the new App (it would open as a window
         of the old process), so it is closed first.
         """
-        command = self.launch_command(tile_id, url)  # refuse bad input before touching anything
-        self.close()
+        self._start(self.launch_command(tile_id, url))
+
+    def setup_command(self, url):
+        """The argument list that opens one of the browser's own pages (`brave://...`).
+
+        Used by Settings > Browser setup (see widevine.py). It runs in the Profile
+        SETUP_PROFILE, which is not a valid Tile id, so it never touches a Tile's logins.
+        """
+        if not SETUP_URL.fullmatch(url):
+            raise BrowserError("Only the browser's own settings pages can be opened here.")
+        return self._command(SETUP_PROFILE, url)
+
+    def launch_setup(self, url):
+        """Open one of the browser's own pages as the App (the same way as `launch`)."""
+        self._start(self.setup_command(url))
+
+    def _command(self, profile, url):
+        extra = list(self.config.brave_extra_flags)
+        if any("sandbox" in flag.lower() for flag in extra):
+            raise BrowserError("The Brave sandbox must stay on: remove it from the extra flags.")
+        return [
+            BRAVE,
+            "--ozone-platform=wayland",
+            f"--user-data-dir={self.data_dir}",
+            f"--profile-directory={profile}",
+            f"--app={url}",
+            *extra,
+        ]
+
+    def _start(self, command):
+        self.close()  # bad input was refused above, before anything is touched
         self._run(command, background=True)
 
     # --- closing -----------------------------------------------------------

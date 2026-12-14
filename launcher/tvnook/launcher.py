@@ -33,10 +33,9 @@ from tvnook.launcher_model import (  # noqa: E402
     tile_look,
 )
 from tvnook.paths import TILES_FILE  # noqa: E402
-from tvnook.settings_model import SettingsModel  # noqa: E402
+from tvnook.settings_model import SettingsModel, make_settings  # noqa: E402
 from tvnook.settings_view import CSS as SETTINGS_CSS  # noqa: E402
 from tvnook.settings_view import SettingsView, TopBar  # noqa: E402
-from tvnook.sound import Sound  # noqa: E402
 from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
 from tvnook.tile_editor import TileEditor  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
@@ -271,7 +270,7 @@ def main(argv=None):
             browser,
             columns=columns_for_width(_screen_width()),
             editor=editor,
-            settings=SettingsModel(Sound(run=runner.run)),
+            settings=make_settings(browser),
         )
         LauncherWindow(app, model, error).present()
 

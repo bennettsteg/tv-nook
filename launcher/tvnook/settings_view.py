@@ -24,6 +24,7 @@ CSS = """
 .row.selected { border-color: #ffffff; background: #1f2933; }
 .row-label { font-size: 32px; }
 .row-value { font-size: 32px; color: #9aa5b1; }
+.password { font-size: 32px; min-height: 56px; min-width: 700px; margin: 10px 0 20px 0; }
 """
 
 
@@ -69,11 +70,16 @@ class SettingsView(Gtk.Box):
         self.title = Gtk.Label(label="")
         self.title.add_css_class("page-title")
         self.rows_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
+        # The Wi-Fi password field, shown only while the model is asking for a password.
+        self.password = Gtk.PasswordEntry(show_peek_icon=True)
+        self.password.add_css_class("password")
+        self.password.connect("activate", self._on_password)
+        self.password.set_visible(False)
         self.message = Gtk.Label(label="")
         self.message.add_css_class("message")
         self.hint = Gtk.Label(label="")
         self.hint.add_css_class("hint")
-        for widget in (self.title, self.rows_box, self.message, self.hint):
+        for widget in (self.title, self.password, self.rows_box, self.message, self.hint):
             self.append(widget)
 
     def refresh(self):
@@ -82,6 +88,12 @@ class SettingsView(Gtk.Box):
         self.title.set_label(model.title)
         self.message.set_label(model.message)
         self.hint.set_label(model.hint)
+        if model.typing and not self.password.get_visible():
+            self.password.set_visible(True)
+            self.password.grab_focus()
+        elif not model.typing and self.password.get_visible():
+            self.password.set_text("")  # the password is never kept around
+            self.password.set_visible(False)
         # Rows are updated in place while their number stays the same, so a click or
         # hover is never handled by a widget that has just been thrown away.
         if len(self.widgets) != len(model.rows):
@@ -114,6 +126,10 @@ class SettingsView(Gtk.Box):
         motion.connect("motion", self._on_motion, index)
         box.add_controller(motion)
         return box, label, value
+
+    def _on_password(self, entry):
+        self.settings.submit_password(entry.get_text())
+        self.changed()
 
     def _on_click(self, _gesture, _n_press, _x, _y, index):
         self.settings.click(index)
