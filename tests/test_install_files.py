@@ -1,0 +1,40 @@
+"""Tests for the files the package will install for the Policy helper.
+
+We cannot run sudo or visudo on plain Windows, so these read the shipped files and
+check the promises the ticket makes about them.
+"""
+
+from pathlib import Path
+
+from tvnook.paths import HELPER_FILE
+
+ROOT = Path(__file__).parent.parent
+
+
+def sudoers_rules():
+    text = (ROOT / "share" / "sudoers" / "tv-nook").read_text(encoding="utf-8")
+    lines = [line.strip() for line in text.splitlines()]
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+def test_sudoers_allows_the_tv_user_to_run_exactly_the_helper_and_nothing_else():
+    rules = sudoers_rules()
+
+    assert rules == [f'tv ALL=(root) NOPASSWD: {HELPER_FILE} ""']
+
+
+def test_the_sudoers_rule_pins_the_helper_to_no_arguments():
+    # In sudoers a command with no arguments listed allows ANY arguments; an empty ""
+    # allows none. The helper refuses arguments too, but the rule should not allow them.
+    (rule,) = sudoers_rules()
+
+    assert rule.endswith(' ""')
+
+
+def test_the_helper_script_runs_python_in_isolated_mode():
+    # -I ignores PYTHON* environment variables and the user's site folder, so the
+    # caller cannot slip code into a program that runs as root.
+    first_line = (ROOT / "scripts" / "tv-nook-policy-helper").read_text(encoding="utf-8")
+    first_line = first_line.splitlines()[0]
+
+    assert first_line == "#!/usr/bin/python3 -I"

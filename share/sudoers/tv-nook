@@ -1,0 +1,6 @@
+# Installed as /etc/sudoers.d/tv-nook (mode 0440, owner root) by the package.
+#
+# Lets the `tv` user rebuild the browser Policy, and nothing else: one fixed
+# command, no password, and the empty "" at the end means NO arguments are
+# allowed (without it sudoers would accept any arguments).
+tv ALL=(root) NOPASSWD: /usr/lib/tv-nook/tv-nook-policy-helper ""

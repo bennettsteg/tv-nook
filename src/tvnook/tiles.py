@@ -10,12 +10,12 @@ cannot be understood raises TilesError instead of being replaced.
 
 import copy
 import json
-import os
 import re
-import tempfile
+import shutil
 import unicodedata
 from pathlib import Path
 
+from tvnook.atomicfile import write_atomic
 from tvnook.domains import DomainError, allowlist_entry, allowlist_entry_for_extra
 from tvnook.presets import PRESETS
 
@@ -31,8 +31,21 @@ class TilesError(ValueError):
 
 
 class TilesStore:
-    def __init__(self, path):
+    """The user's Tiles.
+
+    `apply_policy` (optional) is the Policy step: a function that rebuilds the browser
+    Policy from the saved Tiles file and raises if it cannot. When it is given, add,
+    edit and remove are transactions: save, apply the Policy, and put the previous
+    file back if the Policy step fails, so a Tile is only saved if its Policy applied.
+
+    `browser_data_dir` (optional) is Brave's data directory. Each Tile's Profile is the
+    folder named by its Tile id inside it; it is only needed to delete a Profile.
+    """
+
+    def __init__(self, path, apply_policy=None, browser_data_dir=None):
         self.path = Path(path)
+        self._apply_policy = apply_policy
+        self._browser_data_dir = None if browser_data_dir is None else Path(browser_data_dir)
 
     # --- reading -----------------------------------------------------------
 
@@ -41,23 +54,14 @@ class TilesStore:
         if not self.path.exists():
             return copy.deepcopy(PRESETS)
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            data = None
-        if not _check_file_shape(data):
-            raise TilesError(f"The Tiles file {self.path} cannot be read. It was left untouched.")
-        return data["tiles"]
+            text = self.path.read_text(encoding="utf-8")
+        except OSError:
+            text = None
+        return parse_tiles(text, self.path)
 
     def allowlist(self):
         """The Allowlist: every domain the browser may visit, built from all Tiles."""
-        entries = []
-        for tile in self.load():
-            try:
-                entries.append(allowlist_entry(tile["url"]))
-                entries.extend(allowlist_entry_for_extra(d) for d in tile["allow"])
-            except DomainError as error:
-                raise TilesError(f"Tile '{tile['name']}': {error}") from None
-        return list(dict.fromkeys(entries))  # drop duplicates, keep order
+        return allowlist_for(self.load())
 
     # --- writing -----------------------------------------------------------
 
@@ -75,7 +79,7 @@ class TilesStore:
             "url": _clean_url(url),
             "allow": _clean_allow(allow),
         }
-        self._save([*tiles, tile])
+        self._commit([*tiles, tile])
         return tile
 
     def edit(self, tile_id, name=None, url=None, allow=None):
@@ -90,28 +94,86 @@ class TilesStore:
         if allow is not None:
             changes["allow"] = _clean_allow(allow)
         tile.update(changes)  # only reached when every change validated
-        self._save(tiles)
+        self._commit(tiles)
         return tile
 
-    def remove(self, tile_id):
+    def remove(self, tile_id, delete_profile=False):
+        """Remove a Tile. Its Profile (logins) is kept unless `delete_profile` is True."""
         tiles = self.load()
         tiles.remove(_find(tiles, tile_id))
+        if delete_profile and self._browser_data_dir is None:
+            raise TilesError("Cannot delete the Profile: the browser data directory is unknown.")
+        self._commit(tiles)
+        if delete_profile:  # only after the Tile is really gone
+            self._delete_profile(tile_id)
+
+    def _commit(self, tiles):
+        """Save `tiles`, apply the Policy, and undo the save if the Policy step fails."""
+        previous = self.path.read_bytes() if self.path.exists() else None
         self._save(tiles)
+        if self._apply_policy is None:
+            return
+        try:
+            self._apply_policy()
+        except Exception as error:
+            self._restore(previous)
+            raise TilesError(
+                f"The browser Policy could not be applied, so the change was not saved ({error})."
+            ) from error
+
+    def _restore(self, previous):
+        """Put the Tiles file back as it was (or remove it if there was none)."""
+        if previous is None:
+            self.path.unlink(missing_ok=True)
+        else:
+            write_atomic(self.path, previous)
+
+    def _delete_profile(self, tile_id):
+        # tile_id is always a plain [a-z0-9-] id (checked when the file was read), so
+        # this can only ever name a folder directly inside the data directory.
+        profile = self._browser_data_dir / tile_id
+        if profile.is_symlink():
+            profile.unlink()  # remove the link itself, never what it points to
+        elif profile.is_dir():
+            shutil.rmtree(profile)
 
     def _save(self, tiles):
         """Write the Tiles file atomically: a crash leaves the old file, never half a file."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp_name = tempfile.mkstemp(dir=self.path.parent, prefix=".tiles-", suffix=".tmp")
+        text = json.dumps({"tiles": tiles}, indent=2, ensure_ascii=False) + "\n"
+        write_atomic(self.path, text)
+
+
+# --- reading helpers (also used by the root Policy helper) -------------------
+
+
+def parse_tiles(text, source="the Tiles file"):
+    """Turn the text of a Tiles file into a list of Tiles, or raise TilesError.
+
+    `text` may be None (the file could not be read). `source` only appears in the message.
+    """
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        data = None
+    if not _check_file_shape(data):
+        raise TilesError(f"The Tiles file {source} cannot be read. It was left untouched.")
+    return data["tiles"]
+
+
+def allowlist_for(tiles):
+    """The Allowlist for a list of Tiles: each URL plus its Extra allowed domains.
+
+    Every URL is validated again here, so a hand-edited Tiles file cannot sneak
+    anything past the rules. Raises TilesError naming the Tile that is wrong.
+    """
+    entries = []
+    for tile in tiles:
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as temp:
-                json.dump({"tiles": tiles}, temp, indent=2, ensure_ascii=False)
-                temp.write("\n")
-                temp.flush()
-                os.fsync(temp.fileno())
-            os.replace(temp_name, self.path)
-        except BaseException:
-            os.unlink(temp_name)
-            raise
+            entries.append(allowlist_entry(tile["url"]))
+            entries.extend(allowlist_entry_for_extra(d) for d in tile["allow"])
+        except DomainError as error:
+            raise TilesError(f"Tile '{tile['name']}': {error}") from None
+    return list(dict.fromkeys(entries))  # drop duplicates, keep order
 
 
 # --- helpers ---------------------------------------------------------------
