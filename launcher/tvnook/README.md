@@ -27,6 +27,25 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `close.py` | The Close command (`python3 -m tvnook.close`): closes the focused window gracefully, never the Launcher. |
 | `launcher_model.py` | The Launcher's logic with no GTK: which Tile is selected, what Enter and a click launch, how a Tile without an icon looks, how many columns fit, the hint text, loading the Tiles (Presets on first run). Fully tested. |
 | `launcher.py` | The Launcher window itself (GTK 4). Thin: draws what the model says and forwards keys, clicks and pointer movement to it. Not automatically tested; see `docs/checklist-phase-3-launcher.md`. |
+| `sound.py` | Sound: lists the sound outputs from the read-only `pw-dump` JSON (parsed defensively: anything missing or odd is skipped, never raised) and uses `wpctl` for the default output, volume (5% steps, capped at 100%) and mute, all through the injected runner. Raises `SoundError` with a message for the viewer. |
+| `settings_model.py` | The Settings pages' logic with no GTK: a menu (Sound, Back) and the Sound page (Volume, Mute, one row per output, Back); what each key, click and hover does; the message line. Fully tested. |
+| `settings_view.py` | The GTK 4 widgets for Settings: the top bar's Settings button and the page view. Thin; hand-checked with `docs/checklist-settings-sound.md`. |
+
+## Settings and Sound
+
+The Settings button sits in a top bar above the grid. `LauncherModel` highlights it when Up is pressed
+on the first row of Tiles (it remembers the Tile and Down goes back to it), and Enter or a click opens
+Settings. While Settings is open every key goes to `SettingsModel` and the grid ignores keys, clicks and
+hovers. Escape (or BackSpace) goes back one level; every page also ends in a Back row for the touchpad.
+`LauncherModel` only has a button if it is given a `SettingsModel`, so tests of the grid alone are
+unchanged.
+
+Sound state is never cached: after every change the page reads `wpctl get-volume` and `pw-dump` again,
+so it shows what the system really has, also when a command failed. The default output is read from the
+`default` metadata object of the dump (`default.audio.sink`, else `default.configured.audio.sink`);
+without it no output is marked. Volume is changed only on the default output
+(`@DEFAULT_AUDIO_SINK@`); choosing an output uses its PipeWire node id, checked to be a plain integer.
+Volume has no touchpad control yet (Left and Right on the Volume row, for the remote).
 
 ## The Tiles-to-Policy path (ADR-0003)
 

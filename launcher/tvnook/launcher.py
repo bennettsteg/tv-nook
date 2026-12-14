@@ -19,6 +19,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402  (must come after require_version)
 
+from tvnook import runner  # noqa: E402
 from tvnook.browser import Browser, default_data_dir  # noqa: E402
 from tvnook.config import DEFAULT_PATH, load_config  # noqa: E402
 from tvnook.launcher_model import (  # noqa: E402
@@ -30,10 +31,15 @@ from tvnook.launcher_model import (  # noqa: E402
     tile_look,
 )
 from tvnook.paths import TILES_FILE  # noqa: E402
+from tvnook.settings_model import SettingsModel  # noqa: E402
+from tvnook.settings_view import CSS as SETTINGS_CSS  # noqa: E402
+from tvnook.settings_view import SettingsView, TopBar  # noqa: E402
+from tvnook.sound import Sound  # noqa: E402
 from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
-CSS = """
+CSS = (
+    """
 window { background: #10151b; color: #f2f2f2; }
 .cell { border: 6px solid transparent; border-radius: 20px; padding: 14px; margin: 8px; }
 .cell.selected { border-color: #ffffff; background: #1f2933; }
@@ -43,7 +49,10 @@ window { background: #10151b; color: #f2f2f2; }
 .message { font-size: 26px; color: #ffb4a8; padding: 8px; }
 .hint { font-size: 22px; color: #9aa5b1; padding: 14px; }
 .empty { font-size: 34px; color: #9aa5b1; }
-""" + "\n".join(f".c-{color[1:]} {{ background: {color}; }}" for color in PALETTE)
+"""
+    + "\n".join(f".c-{color[1:]} {{ background: {color}; }}" for color in PALETTE)
+    + SETTINGS_CSS
+)
 
 
 def _make_cell(tile):
@@ -97,10 +106,17 @@ class LauncherWindow(Gtk.ApplicationWindow):
         hint = Gtk.Label(label=HINT)
         hint.add_css_class("hint")
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.top_bar = TopBar(model, self.refresh)  # the Settings button (see settings_view.py)
+        page.append(self.top_bar)
         page.append(body)
         page.append(self.message)
         page.append(hint)
-        self.set_child(page)
+        # The grid page and the Settings pages share the window; the model says which shows.
+        self.settings_view = SettingsView(model.settings or SettingsModel(), self.refresh)
+        self.stack = Gtk.Stack()
+        self.stack.add_named(page, "grid")
+        self.stack.add_named(self.settings_view, "settings")
+        self.set_child(self.stack)
 
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)  # before any focused widget
@@ -113,12 +129,16 @@ class LauncherWindow(Gtk.ApplicationWindow):
     def refresh(self):
         """Show the model's selection and message."""
         for index, cell in enumerate(self.cells):
-            if index == self.model.selected:
+            if index == self.model.selected and not self.model.settings_focused:
                 cell.add_css_class("selected")
                 cell.grab_focus()  # also scrolls the grid so the selected Tile is visible
             else:
                 cell.remove_css_class("selected")
         self.message.set_label(self.model.message)
+        self.top_bar.refresh()
+        if self.model.settings_open:
+            self.settings_view.refresh()
+        self.stack.set_visible_child_name("settings" if self.model.settings_open else "grid")
 
     def _on_key(self, _controller, keyval, _keycode, _state):
         self.model.press(Gdk.keyval_name(keyval) or "")
@@ -171,7 +191,12 @@ def main(argv=None):
 
     def on_activate(app):
         _load_css()
-        model = LauncherModel(tiles, browser, columns=columns_for_width(_screen_width()))
+        model = LauncherModel(
+            tiles,
+            browser,
+            columns=columns_for_width(_screen_width()),
+            settings=SettingsModel(Sound(run=runner.run)),
+        )
         LauncherWindow(app, model, error).present()
 
     # Sway sees the Launcher by its app_id, which must be LAUNCHER_APP_ID. GTK refuses an
