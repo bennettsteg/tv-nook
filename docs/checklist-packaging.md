@@ -3,8 +3,8 @@
 Steps 1 to 3 run on Linux, WSL or an Ubuntu container (step 1 also runs `pytest` on plain Windows,
 where the package test is skipped). The rest need a real Ubuntu Server 26.04 machine: steps 4 to 17
 on **bare metal** (or a VM) and steps 18 to 24 in the **unprivileged Proxmox LXC**. Hardware setup of
-the LXC (the `/run/udev` mount, devices, HDMI sound) is the next ticket's separate command; until it is
-done, step 21 may show a black screen, and that is not a packaging failure.
+the LXC (the `/run/udev` mount, devices, HDMI sound) is the separate command checked in
+`docs/checklist-hardware-setup.md`; until it is done, step 21 may show a black screen, and that is not a packaging failure.
 
 ## Build and inspect
 
@@ -74,7 +74,7 @@ done, step 21 may show a black screen, and that is not a packaging failure.
     `enabled`.
 20. `ls -l /run/user/$(id -u tv)` exists after a container restart, with no one logged in
     (lingering). `journalctl -u tv-nook` shows Sway waiting for seatd and the runtime directory.
-21. After the hardware setup command (next ticket), the Launcher appears on the HDMI screen at boot
+21. After the hardware setup command (`docs/checklist-hardware-setup.md`), the Launcher appears on the HDMI screen at boot
     and the restart-on-failure test of step 11 works.
 22. **Answer `TODO(tty in lxc)`** in `packaging/tv-nook-install`. Run once with `TV_TTY="tty1"` and once
     with `TV_TTY=""` (edit `/etc/tv-nook/tv-nook.conf`, run `/usr/lib/tv-nook/tv-nook-install`,

@@ -8,8 +8,9 @@ LXC steps, install the `.deb` as in `docs/checklist-packaging.md`.
 
 1. `pytest`, `ruff check . --exclude .claude` and `ruff format --check . --exclude .claude` pass.
    (`launcher/tests/test_setup_hardware.py` is skipped where there is no bash.)
-2. `shellcheck packaging/tv-nook-setup-hardware` is clean (run it in WSL or Docker; on a machine
-   without it, `bash -n packaging/tv-nook-setup-hardware` at least parses).
+2. `packaging/check-shell.sh` is clean; it finds `packaging/tv-nook-setup-hardware` by its shebang
+   (run it in WSL or Docker; where shellcheck is missing, `bash -n packaging/tv-nook-setup-hardware`
+   at least parses).
 3. `packaging/build-deb.sh` then `dpkg-deb -c dist/tv-nook_*_all.deb` lists
    `./usr/sbin/tv-nook-setup-hardware` (mode `-rwxr-xr-x`) and two files in
    `./usr/share/tv-nook/proxmox/`. `dpkg-deb -I` shows no new `postinst` call to it.
