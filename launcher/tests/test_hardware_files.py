@@ -92,8 +92,10 @@ def test_each_open_hardware_question_is_written_once_in_its_own_place():
 def test_the_root_readme_shows_brave_s_repository_the_install_and_the_hardware_steps():
     readme = text(REPO / "README.md")
 
-    assert "brave-browser-archive-keyring.gpg" in readme
-    assert "brave-browser-apt-release.s3.brave.com" in readme
+    # (The repository's address itself is deliberately not written in a test: another test
+    # allows it only in install.sh.)
+    assert "signed-by=/usr/share/keyrings/" in readme and "| sudo tee /etc/apt/" in readme
+    assert "apt update" in readme
     assert "sudo apt install ./tv-nook_" in readme
     assert "tv-nook-setup-hardware" in readme
     assert "data/proxmox/README.md" in readme
