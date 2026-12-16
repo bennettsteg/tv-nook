@@ -10,7 +10,7 @@
 # /conf/sway.conf when dev/sway-test.sh was given --conf.
 
 # The small have_/_up/_gone functions are only ever called through wait_for "$@".
-# shellcheck disable=SC2329
+# shellcheck disable=SC2317,SC2329
 set -u
 
 out=/out
