@@ -3,9 +3,9 @@
 All Apps share one Brave data directory and differ only by the Profile folder named after the Tile
 id (ADR-0002). Chromium runs one process per data directory, so closing an App closes that browser.
 
-`launch()` first closes any lingering browser, then starts `brave-browser --app=<url>` with the
-Tile's Profile; an extra flag mentioning `sandbox` is refused. `close()` sends `kill -TERM` to the
-main process of the shared data directory, waits, then force-kills what is left.
+`launch()` first closes any lingering browser, then starts `brave-browser --kiosk --app=<url>` with
+the Tile's Profile; an extra flag mentioning `sandbox` is refused. `close()` sends `kill -TERM` to
+the main process of the shared data directory, waits, then force-kills what is left.
 
 Open questions (need the real hardware; each lives here only):
 TODO(graceful close): does SIGTERM make Brave exit fully, or can a helper linger? close()
@@ -111,6 +111,10 @@ class Browser:
             "--ozone-platform=wayland",  # run natively on Sway, not through XWayland
             f"--user-data-dir={self.data_dir}",  # shared by all Apps
             f"--profile-directory={profile}",  # one Profile (logins) per Tile
+            # Kiosk: no "exit fullscreen" button when the pointer reaches the top, and F11 and
+            # Esc cannot leave fullscreen. Without it, either one turns the window into a normal
+            # one, which Sway then tiles next to the Launcher.
+            "--kiosk",
             f"--app={url}",  # a window with no tabs or address bar
             *extra,
         ]

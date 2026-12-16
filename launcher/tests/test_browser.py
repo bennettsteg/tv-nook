@@ -20,6 +20,7 @@ LAUNCH_NETFLIX = [
     "--ozone-platform=wayland",
     f"--user-data-dir={DATA}",
     "--profile-directory=netflix",
+    "--kiosk",
     "--app=https://www.netflix.com/",
 ]
 
@@ -66,7 +67,7 @@ def make(fake, sleeper, **config):
 # --- the launch command ---------------------------------------------------
 
 
-def test_launch_command_is_exactly_wayland_data_dir_profile_and_app_mode(fake, sleeper):
+def test_launch_command_is_exactly_wayland_data_dir_profile_kiosk_and_app_mode(fake, sleeper):
     command = make(fake, sleeper).launch_command("netflix", "https://www.netflix.com/")
 
     assert command == LAUNCH_NETFLIX

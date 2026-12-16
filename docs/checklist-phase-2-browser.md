@@ -16,11 +16,14 @@ LXC or bare metal) with Brave installed and Sway running as the `tv` user.
    ```
 
    It prints a list starting `brave-browser --ozone-platform=wayland --user-data-dir=...`, with
-   `--profile-directory=netflix` and `--app=https://www.netflix.com/`, and no sandbox flag.
+   `--profile-directory=netflix`, `--kiosk` and `--app=https://www.netflix.com/`, and no sandbox flag.
 4. Put `TV_BRAVE_EXTRA_FLAGS="--no-sandbox"` in a copy of the config: loading works, but building
    a launch command raises an error that says the sandbox must stay on.
 5. On the machine, as `tv`, inside the Sway session, run the same snippet with `.launch(...)`
    instead of `.launch_command(...)`: the App opens fullscreen. Sign in to something.
+   Move the pointer to the very top edge of the screen: no round X ("exit fullscreen") appears.
+   Press F11 and then Esc: the App stays fullscreen and nothing splits the screen. Alt+Left still
+   goes Back. (`dev/sway-test.sh` covers fullscreen and Home, not the pointer or F11.)
 6. Run `Browser(c, default_data_dir(c)).close()`: it returns `"graceful"` and `ps -eo pid=,args= |
    grep user-data-dir` shows no Brave left. Launch the same Tile again: you are still signed in.
 7. Launch an App, then start a second one with `.launch(...)` for a different Tile without

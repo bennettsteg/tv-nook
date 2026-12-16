@@ -21,6 +21,7 @@ SETUP_LAUNCH = [
     "--ozone-platform=wayland",
     f"--user-data-dir={DATA}",
     "--profile-directory=_setup",
+    "--kiosk",
     "--app=brave://settings/extensions",
 ]
 

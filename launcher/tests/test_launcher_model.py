@@ -47,6 +47,7 @@ def launch_command(tile_id, url):
         "--ozone-platform=wayland",
         f"--user-data-dir={default_data_dir(Config())}",
         f"--profile-directory={tile_id}",
+        "--kiosk",
         f"--app={url}",
     ]
 
