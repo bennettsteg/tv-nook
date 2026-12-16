@@ -1,20 +1,12 @@
 """The Browser: opens and closes an App (a fullscreen Brave window for one Tile).
 
-All Apps share one Brave data directory and differ only by the Tile id used as
-the Profile directory (ADR-0002). Chromium runs a single browser process per data
-directory, so closing an App means closing that one browser. Home closes the App
-instead of hiding it (ADR-0001).
+All Apps share one Brave data directory and differ only by the Profile folder named after the Tile
+id (ADR-0002). Chromium runs one process per data directory, so closing an App closes that browser.
 
-Every external command goes through the injected `run` function (runner.run in
-production, a FakeRunner in tests), always as a list of arguments.
-
-OPEN QUESTIONS (the only two for this module; both need the real hardware)
--------------------------------------------------------------------------
-TODO(graceful close): does SIGTERM make Brave exit fully for the shared data
-     directory, or can a helper process linger? close() already force-kills
-     after the timeout, so the worst case is a few seconds' delay.
-TODO(extra flags): which extra Brave flags give hardware video decoding on the
-     target GPU (H.264, HEVC and VP9, not AV1)? The default in
+Open questions (need the real hardware; each lives here only):
+TODO(graceful close): does SIGTERM make Brave exit fully, or can a helper linger? close()
+     force-kills after the timeout, so the worst case is a few seconds' delay.
+TODO(extra flags): which extra flags give hardware video decoding on the target GPU? The default in
      config/tv-nook.conf is empty until this is tested.
 """
 
@@ -23,18 +15,18 @@ import time
 from typing import NamedTuple
 
 from tvnook import runner
+from tvnook.runner import ActionError
 from tvnook.tiles import ID_PATTERN
 
 BRAVE = "brave-browser"
-PS = ["ps", "-eo", "pid=,args="]
+PS = ["ps", "-eo", "pid=,args="]  # every process: pid and its arguments
 PS_LINE = re.compile(r"^\s*(\d+)\s+(.*)$")
-# The Profile of the Browser setup window. Tile ids never contain "_" (tiles.ID_PATTERN),
-# so no Tile can have this Profile.
+# The Browser setup window's Profile; Tile ids never contain "_", so no Tile can have it.
 SETUP_PROFILE = "_setup"
-SETUP_URL = re.compile(r"brave://[a-z]+(/[a-z0-9_-]+)*")
+SETUP_URL = re.compile(r"brave://[a-z]+(/[a-z0-9_-]+)*")  # only the browser's own pages
 
 
-class BrowserError(RuntimeError):
+class BrowserError(ActionError):
     """The Browser could not do what was asked. The message is for the owner."""
 
 
@@ -44,10 +36,9 @@ class Process(NamedTuple):
 
 
 def system_home_of(user):
-    """The home folder of `user` from the system's user database, or None if it is unknown
-    (no such user, or a system without that database such as Windows, where the tests run)."""
+    """The home folder of `user` from the system's user database, or None if unknown."""
     try:
-        import pwd
+        import pwd  # Unix only; missing on Windows, where the tests run
 
         return pwd.getpwnam(user).pw_dir
     except (ImportError, KeyError):
@@ -55,15 +46,10 @@ def system_home_of(user):
 
 
 def default_data_dir(config, *, home_of=system_home_of):
-    """The shared Brave data directory, inside the configured user's home.
-
-    The home is the one the system has for the user (an existing user may not live in
-    /home/<user>), the same one tv-nook-setup-hardware reads with getent; /home/<user>
-    where the system does not know the user.
-    """
-    home = home_of(config.user)
+    """The shared Brave data directory, inside the configured user's home."""
+    home = home_of(config.user)  # the system's home for the user, which may not be /home/<user>
     if not home or not home.startswith("/"):
-        home = f"/home/{config.user}"
+        home = f"/home/{config.user}"  # the user is unknown to the system
     return f"{home.rstrip('/')}/.config/tv-nook/browser"
 
 
@@ -82,35 +68,27 @@ class Browser:
         self.data_dir = data_dir
         self._run = run
         self._sleep = sleep
-        self._attempts = max(1, int(close_timeout / poll_interval))
+        self._attempts = max(1, int(close_timeout / poll_interval))  # polls before force-killing
         self._interval = poll_interval
 
     # --- launching ---------------------------------------------------------
 
     def launch_command(self, tile_id, url):
-        """The exact argument list that starts the App for a Tile.
-
-        Never contains a sandbox-related flag: the Brave sandbox always stays on.
-        """
-        if not ID_PATTERN.fullmatch(tile_id):
+        """The exact argument list that starts the App for a Tile."""
+        if not ID_PATTERN.fullmatch(tile_id):  # the id becomes a folder name
             raise BrowserError(f"'{tile_id}' is not a valid Tile id.")
         if not url.startswith(("http://", "https://")):
             raise BrowserError("Only http and https addresses can be opened.")
         return self._command(tile_id, url)
 
     def launch(self, tile_id, url):
-        """Open the App for a Tile, first making sure no stale browser is left.
-
-        A lingering browser would swallow the new App (it would open as a window
-        of the old process), so it is closed first.
-        """
+        """Open the App for a Tile, closing any browser still running first."""
         self._start(self.launch_command(tile_id, url))
 
     def setup_command(self, url):
         """The argument list that opens one of the browser's own pages (`brave://...`).
 
-        Used by Settings > Browser setup (see widevine.py). It runs in the Profile
-        SETUP_PROFILE, which is not a valid Tile id, so it never touches a Tile's logins.
+        It uses SETUP_PROFILE, so it never touches a Tile's logins.
         """
         if not SETUP_URL.fullmatch(url):
             raise BrowserError("Only the browser's own settings pages can be opened here.")
@@ -122,14 +100,14 @@ class Browser:
 
     def _command(self, profile, url):
         extra = list(self.config.brave_extra_flags)
-        if any("sandbox" in flag.lower() for flag in extra):
+        if any("sandbox" in flag.lower() for flag in extra):  # the sandbox always stays on
             raise BrowserError("The Brave sandbox must stay on: remove it from the extra flags.")
         return [
             BRAVE,
-            "--ozone-platform=wayland",
-            f"--user-data-dir={self.data_dir}",
-            f"--profile-directory={profile}",
-            f"--app={url}",
+            "--ozone-platform=wayland",  # run natively on Sway, not through XWayland
+            f"--user-data-dir={self.data_dir}",  # shared by all Apps
+            f"--profile-directory={profile}",  # one Profile (logins) per Tile
+            f"--app={url}",  # a window with no tabs or address bar
             *extra,
         ]
 
@@ -140,10 +118,8 @@ class Browser:
     # --- closing -----------------------------------------------------------
 
     def close(self):
-        """Close the browser for the data directory: ask nicely, then force.
-
-        Returns "not running", "graceful" or "forced".
-        """
+        """Close the browser for the data directory, politely first. Returns "not running",
+        "graceful" or "forced"."""
         found = self._find()
         if not found:
             return "not running"
@@ -155,6 +131,7 @@ class Browser:
                 found = self._find()
                 if not found:
                     return "graceful"
+        # Still running after the wait: force it.
         killed = self._run(["kill", "-KILL", *[process.pid for process in found]])
         if killed.returncode != 0 and self._find():
             raise BrowserError("The browser is still running after being force-killed.")
@@ -167,7 +144,7 @@ class Browser:
         listing = self._run(PS, timeout=10)
         if listing.returncode != 0:
             raise BrowserError("Could not read the process list; cannot tell if Brave is running.")
-        wanted = f"--user-data-dir={self.data_dir}"
+        wanted = f"--user-data-dir={self.data_dir}"  # only our browser, not other Brave windows
         found = []
         for line in listing.stdout.splitlines():
             match = PS_LINE.match(line)

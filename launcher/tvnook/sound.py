@@ -1,12 +1,7 @@
-"""Sound: the sound outputs, volume and mute behind the Settings page.
+"""The sound outputs, volume and mute behind the Settings Sound page.
 
-Outputs are read from the read-only PipeWire dump (`pw-dump`, JSON). Changing the
-default output, the volume and mute uses `wpctl`. Every command goes through the
-injected `run` function (runner.run in production, a FakeRunner in tests), always as
-a list of arguments, never through a shell.
-
-The dump is parsed defensively: PipeWire versions differ and a half-started session
-can leave fields out, so anything missing or odd is skipped, never raised.
+Outputs are read from the PipeWire dump (`pw-dump`); the default output, volume and mute are
+changed with `wpctl`. The dump is parsed defensively: anything missing or odd is skipped.
 """
 
 import json
@@ -14,18 +9,17 @@ import re
 from typing import NamedTuple
 
 from tvnook import runner
-from tvnook.runner import describe_failure
+from tvnook.runner import ActionError, run_checked
 
 PW_DUMP = ["pw-dump"]
-# wpctl's name for "whichever output is the default one right now".
-DEFAULT_SINK = "@DEFAULT_AUDIO_SINK@"
-STEP_PERCENT = 5
+DEFAULT_SINK = "@DEFAULT_AUDIO_SINK@"  # wpctl's name for the current default output
+STEP_PERCENT = 5  # one volume step
 
 # `wpctl get-volume` prints "Volume: 0.50" or "Volume: 0.50 [MUTED]".
 _VOLUME = re.compile(r"Volume:\s+([0-9]+(?:\.[0-9]+)?)\b")
 
 
-class SoundError(RuntimeError):
+class SoundError(ActionError):
     """Sound could not be read or changed. The message is for the viewer."""
 
 
@@ -46,21 +40,17 @@ class Sound:
         self._run = run
 
     def outputs(self):
-        """The sound outputs, in the order PipeWire lists them.
-
-        Raises SoundError if `pw-dump` cannot be run or fails. A dump that cannot be
-        understood gives an empty list; odd single objects in it are skipped.
-        """
-        result = self._run(PW_DUMP, timeout=10)
-        if result.returncode != 0:
-            raise SoundError(describe_failure("Cannot read the sound outputs", result))
+        """The sound outputs in PipeWire's order. Raises SoundError if `pw-dump` fails."""
+        result = run_checked(
+            self._run, PW_DUMP, SoundError, "Cannot read the sound outputs", timeout=10
+        )
         try:
             objects = json.loads(result.stdout)
-        except ValueError:
+        except ValueError:  # an unreadable dump means no outputs, not an error
             return []
         if not isinstance(objects, list):
             return []
-        default = _default_sink_name(objects)
+        default = _default_sink_name(objects)  # to mark which output is the default
         outputs = []
         for item in objects:
             output = _parse_output(item, default)
@@ -70,6 +60,7 @@ class Sound:
 
     def set_default(self, output_id):
         """Make the output with PipeWire node id `output_id` the default one."""
+        # An int node id only (bool is an int in Python, so it is refused explicitly).
         if not isinstance(output_id, int) or isinstance(output_id, bool) or output_id < 0:
             raise SoundError("That is not a sound output")
         self._wpctl("Cannot change the sound output", "set-default", str(output_id))
@@ -78,14 +69,11 @@ class Sound:
         """The default output's Volume (level 0.0 to 1.0, None if unreadable, and mute)."""
         result = self._wpctl("Cannot read the volume", "get-volume", DEFAULT_SINK)
         match = _VOLUME.match(result.stdout.strip())
-        level = float(match.group(1)) if match else None
+        level = float(match.group(1)) if match else None  # None when the line was unreadable
         return Volume(level, "[MUTED]" in result.stdout)
 
     def change_volume(self, direction):
-        """Raise (direction > 0) or lower (direction < 0) the volume by one step.
-
-        Never goes above 100% (`-l 1.0`), even if the volume was already higher.
-        """
+        """Raise (direction > 0) or lower (direction < 0) the volume by one step, capped at 100%."""
         sign = "+" if direction > 0 else "-"
         step = f"{STEP_PERCENT}%{sign}"
         self._wpctl("Cannot change the volume", "set-volume", "-l", "1.0", DEFAULT_SINK, step)
@@ -94,10 +82,7 @@ class Sound:
         self._wpctl("Cannot change mute", "set-mute", DEFAULT_SINK, "toggle")
 
     def _wpctl(self, what, *args):
-        result = self._run(["wpctl", *args], timeout=10)
-        if result.returncode != 0:
-            raise SoundError(describe_failure(what, result))
-        return result
+        return run_checked(self._run, ["wpctl", *args], SoundError, what, timeout=10)
 
 
 def _dict(value):
@@ -115,7 +100,7 @@ def _parse_output(item, default):
     if not isinstance(node_id, int) or isinstance(node_id, bool):
         return None
     props = _dict(_dict(item.get("info")).get("props"))
-    if props.get("media.class") != "Audio/Sink":
+    if props.get("media.class") != "Audio/Sink":  # only playback outputs
         return None
     name = _text(props.get("node.name"))
     if name is None:

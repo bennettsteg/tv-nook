@@ -1,18 +1,15 @@
 """The GTK 4 widgets for Settings: the top bar's Settings button and the Settings pages.
 
-Deliberately thin, like launcher.py: they draw what the models say (LauncherModel for
-the button, SettingsModel for the pages) and forward clicks and pointer movement to
-them. Keys are forwarded by the Launcher window, which owns the key controller. All
-decisions live in the models, which have automated tests; these widgets are checked
-by hand (docs/checklist-phase-5-settings-sound.md) because they need GTK 4 and a display.
-
-Needs the system packages python3-gi and gir1.2-gtk-4.0 (not installable with pip).
+Deliberately thin: they draw what the models say and forward clicks and hovers; keys come from the
+Launcher window. Checked by hand because they need GTK 4 and a display.
 """
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402  (must come after require_version)
+
+from tvnook.gtk_util import mark, on_click  # noqa: E402
 
 CSS = """
 .topbar { padding: 14px 24px 0 24px; }
@@ -38,9 +35,7 @@ class TopBar(Gtk.Box):
         self.button = Gtk.Box(halign=Gtk.Align.END, hexpand=True)
         self.button.add_css_class("settings-button")
         self.button.append(Gtk.Label(label="Settings"))
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_: (model.click_settings(), changed()))
-        self.button.add_controller(click)
+        on_click(self.button, lambda *_: (model.click_settings(), changed()))
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", lambda *_: self._hover(changed))
         self.button.add_controller(motion)
@@ -53,10 +48,7 @@ class TopBar(Gtk.Box):
             changed()
 
     def refresh(self):
-        if self.model.settings_focused:
-            self.button.add_css_class("selected")
-        else:
-            self.button.remove_css_class("selected")
+        mark(self.button, self.model.settings_focused)
 
 
 class SettingsView(Gtk.Box):
@@ -94,8 +86,7 @@ class SettingsView(Gtk.Box):
         elif not model.typing and self.password.get_visible():
             self.password.set_text("")  # the password is never kept around
             self.password.set_visible(False)
-        # Rows are updated in place while their number stays the same, so a click or
-        # hover is never handled by a widget that has just been thrown away.
+        # Update rows in place while their number is unchanged, so a click never hits a dead widget.
         if len(self.widgets) != len(model.rows):
             for box, _label, _value in self.widgets:
                 self.rows_box.remove(box)
@@ -105,10 +96,7 @@ class SettingsView(Gtk.Box):
         for index, (box, label, value) in enumerate(self.widgets):
             label.set_label(model.rows[index].label)
             value.set_label(model.rows[index].value)
-            if index == model.selected:
-                box.add_css_class("selected")
-            else:
-                box.remove_css_class("selected")
+            mark(box, index == model.selected)
 
     def _make_row(self, index):
         label = Gtk.Label(label="", xalign=0, hexpand=True)
@@ -119,9 +107,7 @@ class SettingsView(Gtk.Box):
         box.add_css_class("row")
         box.append(label)
         box.append(value)
-        click = Gtk.GestureClick()
-        click.connect("released", self._on_click, index)
-        box.add_controller(click)
+        on_click(box, self._on_click, index)
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", self._on_motion, index)
         box.add_controller(motion)

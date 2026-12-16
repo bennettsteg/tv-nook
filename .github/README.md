@@ -11,7 +11,7 @@ GitHub reads this folder, so the CI configuration has to live here.
 | Job | Runs | Steps |
 | --- | --- | --- |
 | `checks` | on every push to any branch, on every pull request, and on version tags | `pip install -e ".[dev]"`, `ruff check .`, `ruff format --check .`, `packaging/check-shell.sh` (ShellCheck on every shell script), `pytest` |
-| `release` | only for a tag starting with `v`, and only after `checks` passed | checks that the tag is `v` plus the version in `pyproject.toml`, builds the `.deb` with `packaging/build-deb.sh`, keeps it as the `tv-nook-deb` workflow artifact and attaches it to the GitHub release (creating the release if the tag has none) |
+| `release` | only for a tag starting with `v`, and only after `checks` passed | checks that the tag is `v` plus the version in `pyproject.toml`, builds the `.deb` with `packaging/build-deb.sh`, keeps it as the `tv-nook-deb` workflow artifact and also copies it to the fixed name `tv-nook.deb` next to `install.sh`, and attaches those to the GitHub release (creating the release if the tag has none) |
 
 * **Same commands as by hand.** Everything `checks` runs is in the root README's "Development"
   section, so a green run on your machine means a green run in CI. `pytest` includes

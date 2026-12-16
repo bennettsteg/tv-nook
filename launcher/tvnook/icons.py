@@ -1,16 +1,8 @@
-"""Tile icons: find the icon on the Tile's own website and store one per Tile id.
+"""Finds a Tile's icon on its own website and stores one file per Tile id.
 
-The rules, in plain words (the folder README repeats them):
-
-* Only the Tile's own page is fetched, and only images from the same host (and port).
-* Every request has a timeout and a size cap, and the whole search has a time budget.
-* The largest `apple-touch-icon` or `rel=icon` image wins. If none works, the site's
-  `/favicon.ico` is tried. If that fails too, nothing is stored and the Launcher draws a
-  coloured square with the Tile's first letter, so every Tile always looks right.
-* One icon is stored per Tile id. Presets that still point at their own site use the
-  icon shipped with TV Nook instead (no fetch at all).
-
-Nothing here ever raises because of a website: a bad icon must never stop a Tile being saved.
+It fetches only the Tile's page and same-host images, with timeouts and size caps, and picks the
+largest declared icon, then `/favicon.ico`. If nothing works the Launcher draws a letter square.
+Nothing here raises because of a website, so a bad icon never stops a Tile being saved.
 """
 
 import http.client
@@ -25,17 +17,17 @@ from pathlib import Path
 from typing import NamedTuple
 
 from tvnook.atomicfile import write_atomic
-from tvnook.presets import PRESETS
 from tvnook.tiles import ID_PATTERN
 
 PAGE_TIMEOUT = 5  # seconds one request may take
 TOTAL_BUDGET = 10  # seconds the whole search for one Tile's icon may take
 MAX_PAGE_BYTES = 512 * 1024  # a page is cut off here; the icon links are in its first bytes
 MAX_ICON_BYTES = 1024 * 1024  # an image bigger than this is refused
-MAX_TRIES = 5  # how many declared icons are downloaded before giving up on the page
+MAX_TRIES = 5  # declared icons downloaded before giving up on the page
 MAX_PIXELS = 2048  # a PNG larger than this (in either direction) is refused
 APPLE_TOUCH_DEFAULT_SIZE = 180  # what iOS assumes when apple-touch-icon has no `sizes`
 USER_AGENT = "TV-Nook-Icon-Fetcher"
+ICON_KINDS = ("png", "ico")
 
 
 class FetchError(Exception):
@@ -53,19 +45,18 @@ class Fetched(NamedTuple):
 
 
 def host_key(url):
-    """What "the same host" means: the lowercase hostname, plus the port unless it is the
-    scheme's usual one. So http -> https on the same site matches, another port does not."""
+    """What "the same host" means: the lowercase hostname plus the port, unless it is usual."""
     parts = urllib.parse.urlsplit(url)
     host = (parts.hostname or "").lower()
     try:
         port = parts.port
-    except ValueError:
+    except ValueError:  # an invalid port
         return ""
     return f"{host}:{port}" if port not in (None, 80, 443) else host
 
 
 class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only if it stays on the same host (and only to http or https)."""
+    """Follows a redirect only if it stays on the same host (http or https)."""
 
     def __init__(self, host):
         self._host = host
@@ -78,11 +69,9 @@ class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
 
 
 def http_fetch(url, *, host, timeout, max_bytes):
-    """GET `url` (http or https) and return a Fetched.
+    """GET `url` and return a Fetched; refuses anything not on `host`, reads at most `max_bytes`.
 
-    Refuses a `url` or a redirect that is not on `host` (see host_key), waits at most
-    `timeout` seconds per network operation, and reads at most `max_bytes` (`truncated`
-    says whether there was more). Raises FetchError for every failure, with a short reason.
+    Raises FetchError, with a short reason, for every failure.
     """
     if urllib.parse.urlsplit(url).scheme not in ("http", "https") or host_key(url) != host:
         raise FetchError(f"not on the Tile's own host: {url}")
@@ -90,11 +79,9 @@ def http_fetch(url, *, host, timeout, max_bytes):
     opener = urllib.request.build_opener(_SameHostRedirects(host))
     try:
         with opener.open(request, timeout=timeout) as response:
-            body = response.read(max_bytes + 1)
+            body = response.read(max_bytes + 1)  # one extra byte shows it was cut off
             content_type = response.headers.get("Content-Type", "")
             final_url = response.geturl()
-    except FetchError:
-        raise
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as error:
         # covers timeouts, HTTP error statuses and a server that sends garbage
         raise FetchError(str(error)) from None
@@ -124,17 +111,13 @@ def _declared_size(link, is_apple):
 
 
 def find_icon_urls(html, page_url):
-    """The icon URLs a page declares, best first: largest declared size, then page order.
-
-    `sizes` is read as "WxH"; a missing size counts as 0, except `apple-touch-icon`, which
-    counts as 180 like iOS does. SVG icons are left out (the Launcher cannot be sure to draw them).
-    """
+    """The icon URLs a page declares, best first (largest size, then page order); SVG is skipped."""
     parser = _LinkParser()
     try:
         parser.feed(html)
         parser.close()
-    except Exception:  # noqa: BLE001 - HTMLParser on hostile markup: keep what was found so far
-        pass
+    except AssertionError:  # html.parser on Python 3.10 asserts on some hostile markup
+        pass  # keep the links found so far
     found = []
     for link in parser.links:
         rels = set((link.get("rel") or "").lower().split())
@@ -142,7 +125,7 @@ def find_icon_urls(html, page_url):
         is_apple = bool(rels & {"apple-touch-icon", "apple-touch-icon-precomposed"})
         if not href or not (is_apple or "icon" in rels):
             continue
-        url = urllib.parse.urljoin(page_url, href)
+        url = urllib.parse.urljoin(page_url, href)  # hrefs may be relative
         if "svg" in (link.get("type") or "").lower() or urllib.parse.urlsplit(url).path.endswith(
             ".svg"
         ):
@@ -158,16 +141,14 @@ def find_icon_urls(html, page_url):
 def image_kind(body):
     """ "png" or "ico" if `body` really is such an image of a sane size, else None.
 
-    Only these two are accepted, and they are checked by their bytes, not by what the site
-    claims. The image is later decoded by GTK, so refusing anything else (and absurd
-    dimensions) keeps the decoder away from files we cannot vouch for.
+    Checked by the file's own bytes, so GTK never decodes a file we cannot vouch for.
     """
     if body[:8] == b"\x89PNG\r\n\x1a\n" and body[12:16] == b"IHDR" and len(body) >= 24:
-        width, height = struct.unpack(">II", body[16:24])
+        width, height = struct.unpack(">II", body[16:24])  # size from the PNG header
         if 0 < width <= MAX_PIXELS and 0 < height <= MAX_PIXELS:
             return "png"
         return None
-    if body[:4] == b"\x00\x00\x01\x00" and len(body) >= 22:
+    if body[:4] == b"\x00\x00\x01\x00" and len(body) >= 22:  # the ICO header
         count = struct.unpack("<H", body[4:6])[0]
         if 0 < count <= 32 and len(body) >= 6 + 16 * count:
             return "ico"
@@ -178,76 +159,73 @@ def image_kind(body):
 
 
 class IconStore:
-    """One icon file per Tile id, in `icons_dir`. `bundled_dir` holds the Presets' icons.
+    """One icon file per Tile id, in `icons_dir`. `fetch` is replaced by a fake in tests."""
 
-    `fetch` is http_fetch in production; tests pass a fake with the same signature.
-    """
-
-    def __init__(self, icons_dir, bundled_dir=None, fetch=http_fetch, clock=time.monotonic):
+    def __init__(self, icons_dir, fetch=http_fetch, clock=time.monotonic):
         self.icons_dir = Path(icons_dir)
-        self.bundled_dir = None if bundled_dir is None else Path(bundled_dir)
         self._fetch = fetch
         self._clock = clock
 
     def refresh(self, tile):
-        """Look for the Tile's icon on its website and store it. Returns the stored path.
+        """Look for the Tile's icon on its website and store it; returns the path, or None.
 
-        Returns None (and leaves no icon for this Tile id, so the Launcher draws the letter
-        square) if nothing usable was found. Never raises because of the website or a
-        full disk: a Tile is saved either way.
+        None means no icon is left for this Tile (the letter square). Never raises because of
+        the website or a full disk.
         """
         try:
             found = self._find(tile)
             if found is None:
-                self.remove(tile["id"])
+                self.remove(tile["id"])  # an old icon belonged to the old address
                 return None
             kind, body = found
             return self._store(tile["id"], kind, body)
         except OSError:
             return None
 
+    def fill_missing(self, tiles):
+        """Look for the icon of every Tile that has none; returns how many were found.
+
+        Each Tile may take up to TOTAL_BUDGET seconds, so call this from a worker thread.
+        """
+        found = 0
+        for tile in tiles:
+            if self.path_for(tile) is None and self.refresh(tile) is not None:
+                found += 1
+        return found
+
     def path_for(self, tile):
-        """The icon file the Launcher shows for `tile`, or None for the letter square."""
-        tile_id = tile["id"]
-        if not ID_PATTERN.match(tile_id):
-            return None
-        for kind in ("png", "ico"):
-            stored = self.icons_dir / f"{tile_id}.{kind}"
-            if stored.is_file():
-                return stored
-        if self.bundled_dir is not None and self._is_untouched_preset(tile):
-            bundled = self.bundled_dir / f"{tile_id}.png"
-            if bundled.is_file():
-                return bundled
-        return None
+        """The stored icon file the Launcher shows for `tile`, or None for the letter square."""
+        return next((stored for stored in self._paths(tile["id"]) if stored.is_file()), None)
 
     def remove(self, tile_id):
         """Delete the stored icon of a Tile id (a removed Tile, or one with no icon any more)."""
-        if not ID_PATTERN.match(tile_id):
-            return
-        for kind in ("png", "ico"):
+        for stored in self._paths(tile_id):
             try:
-                (self.icons_dir / f"{tile_id}.{kind}").unlink(missing_ok=True)
+                stored.unlink(missing_ok=True)
             except OSError:
                 pass
 
     # --- internals
 
-    @staticmethod
-    def _is_untouched_preset(tile):
-        return any(p["id"] == tile["id"] and p["url"] == tile["url"] for p in PRESETS)
+    def _paths(self, tile_id):
+        """Where an icon of `tile_id` may be stored; none for an id that is not a plain Tile id,
+        so an id can never name a path outside the folder."""
+        if not ID_PATTERN.match(tile_id):
+            return []
+        return [self.icons_dir / f"{tile_id}.{kind}" for kind in ICON_KINDS]
 
     def _store(self, tile_id, kind, body):
         path = self.icons_dir / f"{tile_id}.{kind}"
         write_atomic(path, body)
-        other = "ico" if kind == "png" else "png"
-        (self.icons_dir / f"{tile_id}.{other}").unlink(missing_ok=True)  # one icon per id
+        for other in self._paths(tile_id):
+            if other != path:  # one icon per id
+                other.unlink(missing_ok=True)
         return path
 
     def _find(self, tile):
         """The (kind, bytes) of the best icon on the Tile's own site, or None."""
         host = host_key(tile["url"])
-        deadline = self._clock() + TOTAL_BUDGET
+        deadline = self._clock() + TOTAL_BUDGET  # one budget for the whole search
 
         def get(url, max_bytes):
             remaining = deadline - self._clock()
@@ -257,12 +235,12 @@ class IconStore:
                 url, host=host, timeout=min(PAGE_TIMEOUT, remaining), max_bytes=max_bytes
             )
 
-        candidates, base = [], tile["url"]
+        candidates, base = [], tile["url"]  # base: what relative links resolve against
         try:
             page = get(tile["url"], MAX_PAGE_BYTES)
         except FetchError:
             page = None
-        if page is not None and host_key(page.url) == host:
+        if page is not None and host_key(page.url) == host:  # ignore a page on another host
             base = page.url
             if not page.content_type or "html" in page.content_type.lower():
                 html = page.body.decode("utf-8", "replace")
@@ -270,7 +248,7 @@ class IconStore:
         parts = urllib.parse.urlsplit(base)
         favicon = f"{parts.scheme}://{parts.netloc}/favicon.ico"
         candidates = candidates[:MAX_TRIES]
-        if favicon not in candidates:
+        if favicon not in candidates:  # the last resort
             candidates.append(favicon)
 
         for url in candidates:
@@ -278,7 +256,7 @@ class IconStore:
                 image = get(url, MAX_ICON_BYTES)
             except FetchError:
                 continue
-            kind = None if image.truncated else image_kind(image.body)
+            kind = None if image.truncated else image_kind(image.body)  # a cut-off image is refused
             if kind:
                 return kind, image.body
         return None

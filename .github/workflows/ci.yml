@@ -66,6 +66,12 @@ jobs:
           dpkg-deb --info dist/*.deb
           dpkg-deb --contents dist/*.deb
 
+      - name: Add the fixed-name files the one-command install downloads
+        run: |
+          # releases/latest/download/<name> needs the same name on every release.
+          cp dist/tv-nook_*_all.deb dist/tv-nook.deb
+          cp install.sh dist/install.sh
+
       - uses: actions/upload-artifact@v4
         with:
           name: tv-nook-deb
@@ -77,7 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" dist/*.deb --clobber
+            gh release upload "${GITHUB_REF_NAME}" dist/*.deb dist/install.sh --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" dist/*.deb --title "${GITHUB_REF_NAME}" --generate-notes
+            gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/install.sh --title "${GITHUB_REF_NAME}" --generate-notes
           fi

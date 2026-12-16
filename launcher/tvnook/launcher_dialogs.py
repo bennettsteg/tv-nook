@@ -1,12 +1,8 @@
-"""The Add/Edit/Remove dialogs of the Launcher, drawn with GTK 4.
+"""The Launcher's Add/Edit/Remove dialogs, drawn with GTK 4.
 
-Thin, like launcher.py: it draws what tile_editor.py says (title, options, error) and
-forwards clicks and the form's field texts to the LauncherModel. The rules (what a valid
-URL is, what a failed Policy step does) all live in the tested modules.
-
-The dialogs are widgets laid over the Launcher window, not extra windows: a second
-toplevel would look like a second App to Sway's one-App rule.
-Checked by hand: docs/checklist-phase-4-tiles.md.
+Thin: it draws what tile_editor.py says and forwards clicks and field texts to the LauncherModel.
+They are widgets over the Launcher window, not extra windows, because a second toplevel would look
+like a second App to Sway's one-App rule. Checked by hand.
 """
 
 import gi
@@ -14,6 +10,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402  (must come after require_version)
 
+from tvnook.gtk_util import mark, on_click  # noqa: E402
 from tvnook.tile_editor import TileForm  # noqa: E402
 
 CSS = """
@@ -46,8 +43,8 @@ class DialogView:
         title = Gtk.Label(label=self.dialog.title, xalign=0)
         title.add_css_class("dialog-title")
         self.widget.append(title)
-        self._options = []
-        self._entries = []
+        self._options = []  # the option labels of a choice dialog
+        self._entries = []  # the text fields of the form
         if isinstance(self.dialog, TileForm):
             self._build_form()
         else:
@@ -59,10 +56,7 @@ class DialogView:
         for index, text in enumerate(self.dialog.options):
             option = Gtk.Label(label=text, xalign=0)
             option.add_css_class("option")
-            click = Gtk.GestureClick()
-            click.set_button(1)
-            click.connect("released", self._on_option_clicked, index)
-            option.add_controller(click)
+            on_click(option, self._on_option_clicked, index, button=1)
             self.widget.append(option)
             self._options.append(option)
 
@@ -94,10 +88,7 @@ class DialogView:
     def refresh(self):
         """Show the dialog's selected option and error."""
         for index, option in enumerate(self._options):
-            if index == self.dialog.selected:
-                option.add_css_class("selected")
-            else:
-                option.remove_css_class("selected")
+            mark(option, index == self.dialog.selected)
         self.error.set_label(self.dialog.error)
         self.error.set_visible(bool(self.dialog.error))
 

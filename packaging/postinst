@@ -1,7 +1,6 @@
 #!/bin/bash
-# Package postinst: runs after the files are unpacked, on a first install and on every upgrade.
-# The work is in /usr/lib/tv-nook/tv-nook-install, which is safe to repeat; this file only
-# hands over to it.
+# Package postinst: after unpacking (first install and every upgrade) it hands over to
+# tv-nook-install, which does the real work and is safe to repeat.
 
 set -e
 
@@ -9,7 +8,7 @@ root="${DPKG_ROOT:-}"
 root="${root%/}"
 
 case "${1}" in
-    configure)
+    configure)  # the normal case
         "${root}/usr/lib/tv-nook/tv-nook-install"
         ;;
     abort-upgrade | abort-remove | abort-deconfigure) ;;

@@ -1,18 +1,12 @@
-"""The Launcher's Tile management, with no GTK in it: Add Tile, Edit, Remove.
+"""The Launcher's Tile management with no GTK in it: Add Tile, Edit and Remove.
 
-A TileEditor owns at most one open dialog at a time:
-
-* TileForm: the Add Tile / Edit Tile dialog (name, URL, Extra allowed domains).
-* ChoiceDialog: a short list of options, used for the Edit/Remove menu and for the
-  "also delete the logins?" question when removing.
-
-The GTK window draws `editor.dialog` and forwards key names (`press`) and the form's
-field texts (`submit`). Saving goes through the TilesStore transactions, so a Tile is only
-saved if its Policy applied; when saving fails the dialog stays open with `error` set and
-the previous Tiles are unchanged. Methods that change the Tiles return a Change.
+A TileEditor owns at most one open dialog (a TileForm or a ChoiceDialog) that the window draws and
+feeds key names and field texts. Saving goes through the TilesStore, so a failed save leaves the
+dialog open with `error` set and the Tiles unchanged.
 """
 
 import re
+from contextlib import contextmanager
 from typing import NamedTuple
 
 from tvnook.tiles import TilesError
@@ -22,7 +16,7 @@ KEEP_LOGINS, DELETE_LOGINS, CANCEL = "Remove, keep logins", "Remove and delete l
 
 
 class Change(NamedTuple):
-    """What a successful save did. kind is "added", "edited" or "removed"."""
+    """What a successful save did; kind is "added", "edited" or "removed"."""
 
     kind: str
     tile_id: str
@@ -112,37 +106,41 @@ class TileEditor:
         form = self.dialog
         if not isinstance(form, TileForm):
             return None
-        form.name, form.url, form.allow = name, url, allow
-        domains = [d for d in re.split(r"[\s,;]+", allow) if d]
-        try:
-            if form.tile_id is None:
+        form.name, form.url, form.allow = name, url, allow  # keep the typing if the save fails
+        domains = [d for d in re.split(r"[\s,;]+", allow) if d]  # commas, semicolons or spaces
+        with self._reporting(form, "saved"):
+            if form.tile_id is None:  # no id yet: a new Tile
                 tile = self.store.add(name, url, domains)
                 change = Change("added", tile["id"])
             else:
                 self.store.edit(form.tile_id, name=name, url=url, allow=domains)
                 change = Change("edited", form.tile_id)
-        except TilesError as error:
-            form.error = str(error)
-            return None
-        except OSError as error:
-            form.error = f"The Tile could not be saved ({error.strerror or error})."
-            return None
-        form.error = ""
-        self.dialog = None
-        return change
+            form.error = ""
+            self.dialog = None
+            return change
+        return None
 
     def _remove(self, tile, choice):
         if choice == CANCEL:
             self.dialog = None
             return None
-        confirm = self.dialog
-        try:
+        confirm = self.dialog  # keep it open to show an error
+        with self._reporting(confirm, "removed"):
             self.store.remove(tile["id"], delete_profile=(choice == DELETE_LOGINS))
+            self.dialog = None
+            return Change("removed", tile["id"])
+        return None
+
+    @staticmethod
+    @contextmanager
+    def _reporting(dialog, done):
+        """Put a failed save or remove on `dialog` as its error instead of raising.
+
+        The code after a failure is skipped, so a `return` inside the block means it worked.
+        """
+        try:
+            yield
         except TilesError as error:
-            confirm.error = str(error)
-            return None
+            dialog.error = str(error)
         except OSError as error:
-            confirm.error = f"The Tile could not be removed ({error.strerror or error})."
-            return None
-        self.dialog = None
-        return Change("removed", tile["id"])
+            dialog.error = f"The Tile could not be {done} ({error.strerror or error})."

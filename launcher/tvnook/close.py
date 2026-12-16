@@ -1,8 +1,7 @@
-"""The Close command: closes the focused window gracefully. Never the Launcher.
+"""The Close command: asks the focused window to close, never the Launcher.
 
-Run by a Sway key binding:  bindsym <key> exec python3 -m tvnook.close
-It asks the window to close (a polite request); it never kills a process. Use Home
-to leave an App for good, even a frozen one.
+Run by a Sway key binding (`exec python3 -m tvnook.close`). It only asks politely and never kills
+a process; Home is the way out of a frozen App.
 """
 
 import sys
@@ -18,11 +17,11 @@ def close_focused(sway):
     """
     for window in sway.windows():
         if window.focused:
-            if window.app_id == LAUNCHER_APP_ID:
+            if window.app_id == LAUNCHER_APP_ID:  # the Launcher is never closed
                 return "nothing to close"
             sway.close(window)
             return "closed"
-    return "nothing to close"
+    return "nothing to close"  # no window has focus
 
 
 def main(run=runner.run):

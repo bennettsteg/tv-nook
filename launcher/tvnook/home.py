@@ -1,13 +1,7 @@
-"""The Home command: close the running App and show the Launcher (ADR-0001).
+"""The Home command: closes the running App and shows the Launcher (ADR-0001).
 
-Run by a Sway key binding:  bindsym XF86HomePage exec python3 -m tvnook.home
-
-1. Look at the windows. If only the Launcher is there, do nothing (so pressing Home
-   twice is harmless).
-2. Ask every other window to close, politely, through Sway.
-3. Wait a few seconds for them to go.
-4. Ask the Browser to finish the job: it checks for a leftover Brave and, if one is
-   still there, asks it to quit and then force-kills it. Audio stops with it.
+Run by a Sway key binding. It asks every non-Launcher window to close, waits a few seconds, then
+has the Browser quit or force-kill any leftover Brave so its audio stops too.
 """
 
 import sys
@@ -19,18 +13,22 @@ from tvnook.config import DEFAULT_PATH, ConfigError, load_config
 from tvnook.sway import LAUNCHER_APP_ID, Sway, SwayError
 
 
+def _other_windows(sway):
+    return [w for w in sway.windows() if w.app_id != LAUNCHER_APP_ID]
+
+
 def home(sway, browser, *, sleep=time.sleep, timeout=3.0, interval=0.5):
     """Go Home. Returns "already home", "closed" or "forced" (Brave had to be killed)."""
-    others = [w for w in sway.windows() if w.app_id != LAUNCHER_APP_ID]
-    if not others:
+    others = _other_windows(sway)
+    if not others:  # only the Launcher is open, so a second Home press does nothing
         return "already home"
     for window in others:
         sway.close(window)
 
     left = others
-    for _ in range(max(1, int(timeout / interval))):
+    for _ in range(max(1, int(timeout / interval))):  # wait up to `timeout` seconds
         sleep(interval)
-        left = [w for w in sway.windows() if w.app_id != LAUNCHER_APP_ID]
+        left = _other_windows(sway)
         if not left:
             break
 

@@ -1,11 +1,11 @@
-"""Tests for `install.sh`, the development install script, run for real with stand-in commands.
+"""Tests for `install.sh` (development install and `--release`), run for real with stand-ins.
 
 The script is copied into a scratch "repository" next to a stand-in `packaging/build-deb.sh`
-and run with bash. Every command that would change the machine (`sudo`, `apt-get`, `apt-cache`,
-`dpkg-deb`) is a stand-in first on `PATH` that only writes to a log, and `id` says the user is
-not root so that every privileged command goes through the logged `sudo` stand-in. Nothing
-outside the scratch folder is touched and nothing is downloaded. Needs bash, so it is skipped
-where there is none.
+and run with bash. Every command that would change the machine or use the network (`sudo`,
+`curl`, `apt-get`, `apt-cache`, `dpkg-deb`) is a stand-in first on `PATH` that only writes to a
+log, and `id` says the user is not root so that every privileged command goes through the logged
+`sudo` stand-in. Nothing outside the scratch folder is touched and nothing is downloaded. Needs
+bash, so it is skipped where there is none.
 """
 
 import re
@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 
 KEY_URL = "https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg"
 SOURCE_FILE = "/etc/apt/sources.list.d/brave-browser-release.list"
+RELEASE_URL = "https://github.com/bennettsteg/tv-nook/releases/latest/download/tv-nook.deb"
 
 
 def write_stub(directory, name, body):
@@ -60,6 +61,8 @@ class Machine:
             "sudo",
             log + '\n[ "${1}" = tee ] && cat >"${STUB_STATE}/tee-stdin"; exit 0',
         )
+        # curl (the release download) writes an empty file to the path after -fsSLo.
+        write_stub(self.bin, "curl", log + '\n: >"$2"')
         write_stub(self.bin, "apt-get", log)
         write_stub(self.bin, "dpkg-deb", log)
         # Brave is "installable" from the start, or once `apt-get update` was asked for.
@@ -71,10 +74,18 @@ class Machine:
             'else printf "brave-browser:\\n  Installed: (none)\\n  Candidate: (none)\\n"; fi',
         )
 
-    def run(self, answer="", args=()):
+    def run(self, answer="", args=(), piped=False):
+        """Run the script. `piped=True` feeds the script itself on stdin, like `curl | bash`."""
+        if piped:
+            command = [BASH, "-s", "--", *args]
+            stdin = (self.repo / "install.sh").read_bytes()
+        else:
+            command = [BASH, (self.repo / "install.sh").as_posix(), *args]
+            stdin = answer.encode()  # bytes: Windows text mode would turn "\n" into "\r\n"
         result = subprocess.run(
-            [BASH, (self.repo / "install.sh").as_posix(), *args],
-            input=answer.encode(),  # bytes: Windows text mode would turn "\n" into "\r\n"
+            command,
+            input=stdin,
+            start_new_session=True,  # no controlling terminal, so /dev/tty can never be asked
             env={
                 "PATH": f"{self.bin.as_posix()}:/usr/bin:/bin",
                 "STUB_STATE": self.state.as_posix(),
@@ -168,7 +179,7 @@ def test_anything_but_yes_counts_as_no(no_brave):
 
 def test_help_changes_nothing_and_unknown_options_are_refused(no_brave):
     assert no_brave.run(args=("--help",)).returncode == 0
-    refused = no_brave.run(args=("--yes",))
+    refused = no_brave.run(args=("--surprise",))
 
     assert refused.returncode == 2
     assert no_brave.log == []
@@ -182,6 +193,82 @@ def test_it_stops_when_brave_is_still_missing_after_adding_the_repository(tmp_pa
 
     assert result.returncode != 0
     assert not [line for line in machine.commands("sudo") if "install" in line]
+
+
+# --- --release: install the latest released package, no checkout needed ------------------
+
+
+def test_release_downloads_the_latest_package_and_installs_it_without_building(tmp_path):
+    machine = Machine(tmp_path, brave_installable=True)
+
+    result = machine.run(args=("--release",))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    (download,) = machine.commands("curl")
+    assert RELEASE_URL in download
+    assert machine.commands("build-deb.sh") == []
+    (install,) = machine.commands("sudo")
+    assert install.startswith("sudo apt-get install ") and install.endswith("/tv-nook.deb")
+
+
+def test_release_adds_braves_repository_first_when_it_is_missing_and_you_agree(no_brave):
+    result = no_brave.run(answer="y\n", args=("--release",))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    sudo = no_brave.commands("sudo")
+    assert sudo[0].startswith("sudo curl ") and KEY_URL in sudo[0]
+    assert sudo[2] == "sudo apt-get update"
+    assert sudo[3].startswith("sudo apt-get install ")
+
+
+def test_a_failed_download_stops_before_anything_changes(tmp_path):
+    machine = Machine(tmp_path, brave_installable=False)
+    write_stub(machine.bin, "curl", "exit 22")
+
+    result = machine.run(answer="y\n", args=("--release",))
+
+    assert result.returncode != 0
+    assert machine.commands("sudo") == []
+    assert machine.commands("apt-get") == []
+
+
+def test_a_download_that_is_not_a_package_is_refused(tmp_path):
+    machine = Machine(tmp_path, brave_installable=True)
+    write_stub(machine.bin, "dpkg-deb", "exit 1")
+
+    result = machine.run(args=("--release",))
+
+    assert result.returncode != 0
+    assert machine.commands("sudo") == []
+
+
+# --- --yes and the piped form -----------------------------------------------------------
+
+
+def test_yes_adds_braves_repository_without_asking_but_still_says_what_it_does(no_brave):
+    result = no_brave.run(answer="", args=("--yes",))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert KEY_URL in result.stdout and SOURCE_FILE in result.stdout
+    sudo = no_brave.commands("sudo")
+    assert sudo[0].startswith("sudo curl ") and sudo[2] == "sudo apt-get update"
+
+
+def test_run_from_a_pipe_never_takes_its_answer_from_the_script_itself(no_brave):
+    # `curl ... | bash`: stdin is the script. With no terminal to ask, the answer is "no".
+    result = no_brave.run(args=("--release",), piped=True)
+
+    assert "unbound variable" not in result.stderr
+    assert result.returncode != 0
+    assert no_brave.commands("sudo") == []
+    assert no_brave.commands("apt-get") == []
+
+
+def test_run_from_a_pipe_with_yes_installs_the_release(no_brave):
+    result = no_brave.run(args=("--release", "--yes"), piped=True)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [line for line in no_brave.commands("sudo") if "apt-get install" in line]
 
 
 @pytest.mark.skipif(shutil.which("dpkg-deb") is None, reason="needs dpkg-deb (Linux or WSL)")

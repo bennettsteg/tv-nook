@@ -1,8 +1,7 @@
 """Atomic file writing, shared by the Tiles store and the Policy helper.
 
-A crash or power cut half way through a write must leave the old file, never half
-a file. So we write a temporary file next to the target, flush it to disk, and
-then rename it over the target in one step (os.replace is atomic on one filesystem).
+A crash or power cut mid-write leaves the old file, never half a file: it writes a temporary file
+next to the target, flushes it to disk, then renames it over the target in one step.
 """
 
 import os
@@ -20,10 +19,10 @@ def write_atomic(path, text, mode=None):
         with os.fdopen(fd, "wb") as temp:
             temp.write(data)
             temp.flush()
-            os.fsync(temp.fileno())
+            os.fsync(temp.fileno())  # on disk before the rename
         if mode is not None:
             os.chmod(temp_name, mode)
-        os.replace(temp_name, path)
-    except BaseException:
+        os.replace(temp_name, path)  # atomic on one filesystem
+    except BaseException:  # never leave the temporary file behind
         os.unlink(temp_name)
         raise

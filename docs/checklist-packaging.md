@@ -21,7 +21,7 @@ the LXC (the `/run/udev` mount, devices, HDMI sound) is the separate command che
 
 4. On a machine **without** Brave, `sudo apt install ./tv-nook_*.deb` refuses and names `brave-browser`.
    Nothing under `/usr/lib/tv-nook` appears. (Watch the network: nothing is downloaded by the package.)
-5. Add Brave's apt repository (root `README.md`), then `sudo apt install ./tv-nook_*.deb` finishes
+5. Add Brave's apt repository (<https://brave.com/linux/>, or the form `install.sh` prints), then `sudo apt install ./tv-nook_*.deb` finishes
    without errors. It prints `bare metal: using logind`, `created user tv` (or `user tv exists`),
    `enabled lingering`, `built the browser Policy`.
 6. `id tv` exists, `loginctl show-user tv | grep Linger` says `yes`, `ls -ld /var/lib/tv-nook

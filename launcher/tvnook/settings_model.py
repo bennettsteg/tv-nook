@@ -1,32 +1,22 @@
-"""The Settings pages' logic, with no GTK in it: what shows and what each key does.
+"""The Settings pages' logic with no GTK in it: the menu and what each key does.
 
-Settings is a small menu of pages: Sound, Wi-Fi, Power and a Browser setup button.
-The GTK view (settings_view.py) draws `title`, `rows`, `selected` and `message` and
-forwards key presses, clicks and hovers here. Everything worth testing lives in this
-file, so it runs on plain Windows.
-
-Wi-Fi, Power and Browser setup are only in the menu when the thing that does the work
-is given (`wifi`, `power`, `browser`). `make_settings()` does not give Wi-Fi in a
-container, which is how that page is hidden there.
-
-Escape or BackSpace goes back one level: from a page to the menu, from the menu to
-the Launcher. Every page also ends with a Back row, for the touchpad.
-
-The one place that needs real typing is the Wi-Fi password: while `typing` is true the
-view shows a password field, lets it have every key except Escape, and hands the text to
-`submit_password()` on Enter. The model never keeps the password.
+The view (settings_view.py) draws `title`, `rows`, `selected` and `message` and forwards keys,
+clicks and hovers here. A page only appears when its worker is given (Wi-Fi is hidden in a
+container). The Wi-Fi password is the only typed input and is never kept.
 """
 
+from collections.abc import Callable
+from functools import partial
 from typing import NamedTuple
 
 from tvnook import runner
 from tvnook.background import Background
-from tvnook.browser import BrowserError
 from tvnook.container import in_container
-from tvnook.power import Power, PowerError
-from tvnook.sound import Sound, SoundError
+from tvnook.power import Power
+from tvnook.runner import ActionError
+from tvnook.sound import Sound
 from tvnook.widevine import WIDEVINE_SETTINGS_URL
-from tvnook.wifi import Wifi, WifiError
+from tvnook.wifi import Wifi
 
 MENU_HINT = "Arrow keys: move     Enter: open     Escape: back"
 SOUND_HINT = "Up/Down: move     Left/Right: volume     Enter: choose     Escape: back"
@@ -35,13 +25,15 @@ PASSWORD_HINT = "Type the password     Enter: connect     Escape: cancel"
 POWER_HINT = "Up/Down: move     Enter: choose     Escape: back"
 CONFIRM_HINT = "Enter on Yes does it now     Escape: go back"
 
-BACK_KEYS = ("Escape", "BackSpace")
+BACK_KEYS = ("Escape", "BackSpace")  # one level back: page -> menu -> Launcher
 ENTER_KEYS = ("Return", "KP_Enter")
 
 
 class Row(NamedTuple):
     label: str
     value: str = ""
+    action: Callable[[], None] | None = None  # what Enter (or a click) does on the row
+    adjust: Callable[[int], None] | None = None  # what Left (-1) and Right (+1) do on the row
 
 
 def make_settings(browser, *, run=runner.run, background=None):
@@ -60,28 +52,27 @@ class SettingsModel:
         self.wifi = wifi
         self.power = power
         self.browser = browser
-        self.is_open = False
+        self.is_open = False  # whether Settings covers the grid
         self.title = "Settings"
         self.hint = MENU_HINT
         self.rows = []
         self.selected = 0
         self.message = ""
-        self._page = "menu"
-        self._actions = []  # one per row: what Enter does on it
-        self._on_back = self._close  # what Escape and the Back row do on this page
-        self._menu_labels = []
+        self._current = self._render_menu  # draws the page being shown
+        self._stack = []  # (render, selected) of the pages Back returns to, the menu first
         self._volume = None
         self._outputs = []
         self._networks = []
         self._network = None  # the network whose password is being asked for
-        self._wifi_selected = 0
-        self._power_selected = 0
 
     def open(self):
         """Show Settings, on its menu."""
         self.is_open = True
         self.message = ""
-        self._show_menu()
+        self._stack = []
+        self.selected = 0
+        self._current = self._render_menu
+        self._render_menu()
 
     @property
     def busy(self):
@@ -91,7 +82,7 @@ class SettingsModel:
     @property
     def typing(self):
         """True while a password is being asked for: the view's field gets the keys."""
-        return self._page == "password"
+        return self._current == self._render_password
 
     def press(self, key):
         """A key was pressed. `key` is the GTK key name ("Up", "Return", ...)."""
@@ -106,8 +97,8 @@ class SettingsModel:
             self.selected = min(len(self.rows) - 1, self.selected + 1)
         elif key in ENTER_KEYS:
             self._activate(self.selected)
-        elif key in ("Left", "Right") and self._page == "sound" and self.selected == 0:
-            self._change(self.sound.change_volume, +1 if key == "Right" else -1)
+        elif key in ("Left", "Right") and (adjust := self.rows[self.selected].adjust):
+            adjust(+1 if key == "Right" else -1)
 
     def click(self, index):
         """A row was clicked: select it and do what Enter does on it."""
@@ -125,154 +116,120 @@ class SettingsModel:
         return 0 <= index < len(self.rows)
 
     def _activate(self, index):
-        if self._valid(index) and self._actions[index] is not None:
-            self._actions[index]()
+        if self._valid(index) and self.rows[index].action is not None:
+            self.rows[index].action()
+
+    def _go(self, render, load=None):
+        """Open a page: `load` (if any) reads what it shows, `render` draws it."""
+        self._stack.append((self._current, self.selected))
+        self.selected = 0
+        self._current = render
+        if load is not None:
+            load()
+        render()
 
     def _back(self):
-        self._on_back()
+        """One level back, to the page we came from as we left it; out of Settings from the menu."""
+        if not self._stack:
+            self.is_open = False
+            return
+        self._current, self.selected = self._stack.pop()
+        self._current()
 
-    def _close(self):
-        self.is_open = False
-
-    def _begin(self, page, title, hint, back):
-        """Start showing a page. `back` is what Escape and the Back row do on it."""
-        self._page = page
+    def _show(self, title, hint, rows):
         self.title = title
         self.hint = hint
-        self._on_back = back
+        self.rows = rows
+        self.selected = min(self.selected, len(rows) - 1)
 
-    def _back_to_menu(self, label):
-        """What Back does on a page: return to the menu with that page's row highlighted."""
-        return lambda: self._show_menu(self._menu_labels.index(label))
+    def _attempt(self, call, *args):
+        """Run a call; a failure becomes the message line (the first one stays). None on failure."""
+        try:
+            return call(*args)
+        except ActionError as error:
+            self.message = self.message or str(error)
+            return None
 
     # -- the menu ---------------------------------------------------------------
 
-    def _show_menu(self, selected=0):
-        self._begin("menu", "Settings", MENU_HINT, self._close)
-        entries = [("Sound", self._open_sound)]
+    def _render_menu(self):
+        rows = [Row("Sound", action=partial(self._go, self._render_sound, self._load_sound))]
         if self.wifi is not None:
-            entries.append(("Wi-Fi", self._open_wifi))
+            rows.append(Row("Wi-Fi", action=partial(self._go, self._render_wifi, self._load_wifi)))
         if self.power is not None:
-            entries.append(("Power", self._open_power))
+            rows.append(Row("Power", action=partial(self._go, self._render_power)))
         if self.browser is not None:
-            entries.append(("Browser setup", self._open_browser_setup))
-        entries.append(("Back", self._back))
-        self._menu_labels = [label for label, _ in entries]
-        self.rows = [Row(label) for label, _ in entries]
-        self._actions = [action for _, action in entries]
-        self.selected = selected
+            rows.append(Row("Browser setup", action=self._open_browser_setup))
+        rows.append(Row("Back", action=self._back))
+        self._show("Settings", MENU_HINT, rows)
 
     # -- the Sound page -----------------------------------------------------------
 
-    def _open_sound(self):
-        self.selected = 0
-        self._show_sound()
+    def _load_sound(self):
+        """Read volume and outputs again: the system is the truth."""
+        self._volume = self._attempt(self.sound.volume)
+        self._outputs = self._attempt(self.sound.outputs) or []
 
-    def _show_sound(self):
-        self._begin("sound", "Sound", SOUND_HINT, self._back_to_menu("Sound"))
-        self._read_sound()
-
-    def _read_sound(self):
-        """Read volume and outputs again (the system is the truth) and rebuild the rows."""
-        self._volume, self._outputs = None, []
-        self._guarded(self._load_volume)
-        self._guarded(self._load_outputs)
-        self._build_sound_rows()
-
-    def _load_volume(self):
-        self._volume = self.sound.volume()
-
-    def _load_outputs(self):
-        self._outputs = self.sound.outputs()
-
-    def _build_sound_rows(self):
+    def _render_sound(self):
         volume = self._volume
         level = (
             "unknown" if volume is None or volume.level is None else f"{round(volume.level * 100)}%"
         )
         mute = "On" if volume is not None and volume.muted else "Off"
-        self.rows = [Row("Volume", level), Row("Mute", mute)]
-        self._actions = [None, self._toggle_mute]
+        rows = [
+            Row("Volume", level, adjust=partial(self._change, self.sound.change_volume)),
+            Row("Mute", mute, partial(self._change, self.sound.toggle_mute)),
+        ]
         for output in self._outputs:
-            self.rows.append(Row(output.description, "Default" if output.is_default else ""))
-            self._actions.append(lambda output=output: self._choose(output))
-        self.rows.append(Row("Back"))
-        self._actions.append(self._back)
-        self.selected = min(self.selected, len(self.rows) - 1)
-
-    def _toggle_mute(self):
-        self._change(self.sound.toggle_mute)
-
-    def _choose(self, output):
-        self._change(self.sound.set_default, output.id)
+            action = partial(self._change, self.sound.set_default, output.id)
+            rows.append(Row(output.description, "Default" if output.is_default else "", action))
+        rows.append(Row("Back", action=self._back))
+        self._show("Sound", SOUND_HINT, rows)
 
     def _change(self, change, *args):
-        """Change the sound, then read the page again either way, so it always shows what
-        the system really has."""
-        self._guarded(change, *args)
-        self._read_sound()
-
-    def _guarded(self, call, *args):
-        """Run a Sound call. A failure becomes the message line instead of an exception."""
-        try:
-            call(*args)
-        except SoundError as error:
-            self.message = self.message or str(error)
+        """Change the sound, then re-read it so the page shows what the system really has."""
+        self._attempt(change, *args)
+        self._load_sound()
+        self._render_sound()
 
     # -- the Wi-Fi page -----------------------------------------------------------
 
-    def _open_wifi(self):
-        self.selected = 0
-        self._show_wifi()
+    def _load_wifi(self, *, rescan=False):
+        """List the networks (again, if `rescan`)."""
+        networks = self._attempt(partial(self.wifi.networks, rescan=rescan))
+        if networks == []:  # listed fine, but nothing in range (None means it failed)
+            self.message = "No Wi-Fi networks found."
+        self._networks = networks or []
 
-    def _show_wifi(self, *, rescan=False):
-        """List the networks (again, if `rescan`) and show them."""
-        self._begin("wifi", "Wi-Fi", WIFI_HINT, self._back_to_menu("Wi-Fi"))
-        self._networks = []
-        try:
-            self._networks = self.wifi.networks(rescan=rescan)
-        except WifiError as error:
-            self.message = str(error)
-        else:
-            if not self._networks:
-                self.message = "No Wi-Fi networks found."
-        self._build_wifi_rows()
+    def _render_wifi(self):
+        rows = [Row(n.ssid, _describe(n), partial(self._pick, n)) for n in self._networks]
+        rows.append(Row("Refresh", action=self._refresh_wifi))
+        rows.append(Row("Back", action=self._back))
+        self._show("Wi-Fi", WIFI_HINT, rows)
 
-    def _build_wifi_rows(self):
-        self.rows = [Row(network.ssid, _describe(network)) for network in self._networks]
-        self._actions = [lambda network=network: self._pick(network) for network in self._networks]
-        self.rows += [Row("Refresh"), Row("Back")]
-        self._actions += [lambda: self._show_wifi(rescan=True), self._back]
-        self.selected = min(self.selected, len(self.rows) - 1)
+    def _refresh_wifi(self):
+        self._load_wifi(rescan=True)
+        self._render_wifi()
 
     def _pick(self, network):
         """Enter on a network: ask for a password, or connect at once if it is open."""
-        if network.in_use:
+        if network.in_use:  # already connected
             return
         if network.secured:
-            self._ask_password(network)
+            self._network = network
+            self._go(self._render_password)
         else:
             self._connect(network, None)
 
-    def _ask_password(self, network):
-        self._wifi_selected = self.selected
-        self._network = network
-        self._begin("password", f"Connect to {network.ssid}", PASSWORD_HINT, self._cancel_password)
-        self.rows = [Row("Cancel")]
-        self._actions = [self._back]
-        self.selected = 0
-
-    def _cancel_password(self):
-        self._network = None
-        self._begin("wifi", "Wi-Fi", WIFI_HINT, self._back_to_menu("Wi-Fi"))
-        self.selected = self._wifi_selected
-        self._build_wifi_rows()
+    def _render_password(self):
+        self._show(
+            f"Connect to {self._network.ssid}", PASSWORD_HINT, [Row("Cancel", action=self._back)]
+        )
 
     def submit_password(self, password):
-        """The viewer pressed Enter in the password field. Connects to the asked-for network.
+        """Enter in the password field: connect. The password goes straight to `nmcli`, never kept.
 
-        The password goes straight to `nmcli` and is not kept. On a failure the prompt stays
-        open so it can be tried again. Does nothing unless a password is being asked for.
+        On a failure the prompt stays open to try again.
         """
         if not self.typing or self.busy:
             return
@@ -288,7 +245,7 @@ class SettingsModel:
         def work():
             try:
                 self.wifi.connect(network.ssid, password)
-            except WifiError as error:
+            except ActionError as error:
                 return str(error)
             return None
 
@@ -299,49 +256,44 @@ class SettingsModel:
         if failure:
             self.message = failure
             return
+        if self.typing:
+            self._back()
         self.selected = 0
-        self._network = None
-        self._show_wifi()  # read the networks again: it shows what the system really has
+        self._load_wifi()  # read the networks again: it shows what the system really has
+        self._render_wifi()
         self.message = f"Connected to {network.ssid}."
 
     # -- the Power page -----------------------------------------------------------
 
-    def _open_power(self):
-        self.selected = 0
-        self._show_power()
-
-    def _show_power(self):
-        self._begin("power", "Power", POWER_HINT, self._back_to_menu("Power"))
-        self.rows = [Row("Reboot"), Row("Power off"), Row("Back")]
-        self._actions = [
-            lambda: self._confirm("Reboot", self.power.reboot, "Rebooting now."),
-            lambda: self._confirm("Power off", self.power.poweroff, "Powering off now."),
-            self._back,
+    def _render_power(self):
+        reboot = partial(self._confirm, "Reboot", self.power.reboot, "Rebooting now.")
+        poweroff = partial(self._confirm, "Power off", self.power.poweroff, "Powering off now.")
+        rows = [
+            Row("Reboot", action=reboot),
+            Row("Power off", action=poweroff),
+            Row("Back", action=self._back),
         ]
-        self.selected = min(self.selected, len(self.rows) - 1)
+        self._show("Power", POWER_HINT, rows)
 
     def _confirm(self, what, do, done):
-        """The "Are you sure?" step. The highlight starts on "No", so a stray Enter is safe."""
-        self._power_selected = self.selected
-        self._begin("confirm", "Are you sure?", CONFIRM_HINT, self._leave_confirm)
-        self.rows = [Row("No, go back"), Row(f"Yes, {what.lower()}")]
-        self._actions = [self._back, lambda: self._do_power(do, done)]
-        self.selected = 0
+        """The "Are you sure?" step; the highlight starts on "No", so a stray Enter is safe."""
+        self._go(partial(self._render_confirm, what, do, done))
 
-    def _leave_confirm(self):
-        self.selected = self._power_selected
-        self._show_power()
+    def _render_confirm(self, what, do, done):
+        rows = [
+            Row("No, go back", action=self._back),
+            Row(f"Yes, {what.lower()}", action=partial(self._do_power, do, done)),
+        ]
+        self._show("Are you sure?", CONFIRM_HINT, rows)
 
     def _do_power(self, do, done):
         try:
             do()
-        except PowerError as error:
-            failure = str(error)
-            self._leave_confirm()
-            self.message = failure
-            return
-        self._leave_confirm()
-        self.message = done
+            message = done
+        except ActionError as error:
+            message = str(error)
+        self._back()
+        self.message = message
 
     # -- Browser setup ------------------------------------------------------------
 
@@ -349,7 +301,7 @@ class SettingsModel:
         """Open the browser's Widevine settings page as the App (see widevine.py)."""
         try:
             self.browser.launch_setup(WIDEVINE_SETTINGS_URL)
-        except BrowserError as error:
+        except ActionError as error:
             self.message = str(error)
         else:
             self.message = "Opening the browser settings..."

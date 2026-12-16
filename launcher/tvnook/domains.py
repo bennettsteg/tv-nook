@@ -1,12 +1,8 @@
-"""Domains: turn a URL into what the browser may visit (its Allowlist entry).
+"""Turns a URL into its Allowlist entry: what the browser may visit for that Tile.
 
-Three kinds of host, three outcomes:
-
-* public hostname   -> its Registrable domain, e.g. www.bbc.co.uk -> bbc.co.uk
-* IPv4 address, single-label name, .lan/.local name -> the exact "host:port"
-* anything else (bare IPv6, file:, credentials, empty host...) -> DomainError
-
-Pure logic: no files, no network, no Linux-only calls (so it runs on Windows).
+A public hostname becomes its Registrable domain (www.bbc.co.uk -> bbc.co.uk); an IPv4 address or
+a local name becomes the exact "host:port"; anything else raises DomainError. Pure logic, so it
+runs on Windows too.
 """
 
 import ipaddress
@@ -16,8 +12,8 @@ from urllib.parse import urlsplit
 
 import tldextract
 
-DEFAULT_PORTS = {"http": 80, "https": 443}
-LOCAL_SUFFIXES = (".lan", ".local")
+DEFAULT_PORTS = {"http": 80, "https": 443}  # used when the URL names no port
+LOCAL_SUFFIXES = (".lan", ".local")  # names that stay exact "host:port" entries
 # One DNS label: letters, digits and hyphens, not starting or ending with a hyphen.
 LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
@@ -28,11 +24,7 @@ class DomainError(ValueError):
 
 @cache
 def _psl():
-    # suffix_list_urls=()  -> never download the Public Suffix List; use the copy
-    #                         that ships inside tldextract.
-    # cache_dir=None       -> never write a cache file.
-    # include_psl_private_domains -> also use the PSL private section, so that
-    #                         foo.github.io is a site of its own.
+    # No download, no cache file; the private section makes foo.github.io its own site.
     return tldextract.TLDExtract(
         suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True
     )
@@ -47,18 +39,18 @@ def allowlist_entry(url):
         raise DomainError("The URL must not contain spaces.")
     try:
         parts = urlsplit(url)
-        port = parts.port
+        port = parts.port  # raises ValueError for a bad port
     except ValueError:
         raise DomainError(f"'{url}' is not a valid URL.") from None
 
     scheme = parts.scheme.lower()
-    if scheme == "file":
+    if scheme == "file":  # local files are never allowed
         raise DomainError("file: URLs are not allowed. Use an http:// or https:// address.")
     if scheme not in DEFAULT_PORTS:
         raise DomainError("The URL must start with http:// or https://.")
-    if "@" in parts.netloc:
+    if "@" in parts.netloc:  # user:password@host
         raise DomainError("URLs with a user name or password are not allowed.")
-    if parts.netloc.startswith("["):
+    if parts.netloc.startswith("["):  # a bare IPv6 address
         raise DomainError(
             "IPv6 addresses are not supported. Use a hostname or an IPv4 address instead."
         )
@@ -71,23 +63,23 @@ def allowlist_entry(url):
 def allowlist_entry_for_extra(text):
     """Allowlist entry for an Extra allowed domain: "login.example.com" or a full URL."""
     text = text.strip()
-    if "://" not in text:
+    if "://" not in text:  # a bare domain: treat it as https
         text = "https://" + text
     return allowlist_entry(text)
 
 
 def _entry_for_host(host, port):
-    host = host.lower().rstrip(".")
+    host = host.lower().rstrip(".")  # "Example.COM." -> "example.com"
     try:
         host = host.encode("idna").decode("ascii")  # "münchen.de" -> "xn--mnchen-3ya.de"
     except UnicodeError:
         raise DomainError(f"'{host}' is not a valid host name.") from None
 
-    if _is_ipv4(host):
+    if _is_ipv4(host):  # IP addresses are exact host:port entries
         return f"{host}:{port}"
     if not all(LABEL.match(label) for label in host.split(".")) or len(host) > 253:
         raise DomainError(f"'{host}' is not a valid host name.")
-    if "." not in host or host.endswith(LOCAL_SUFFIXES):
+    if "." not in host or host.endswith(LOCAL_SUFFIXES):  # "nas", "tv.lan": exact host:port
         return f"{host}:{port}"
 
     registrable = _registrable_domain(_psl()(host))
@@ -100,8 +92,7 @@ def _entry_for_host(host, port):
 
 
 def _registrable_domain(extracted):
-    # top_domain_under_public_suffix is new in tldextract 5.3; registered_domain is the same
-    # answer under its old name, so an older 5.x (what Ubuntu may ship) keeps working.
+    # The new name is from tldextract 5.3; the old one gives the same answer on older 5.x.
     try:
         return extracted.top_domain_under_public_suffix
     except AttributeError:

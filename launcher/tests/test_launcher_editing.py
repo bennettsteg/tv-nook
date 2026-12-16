@@ -119,7 +119,7 @@ def test_saving_adds_the_tile_selects_it_and_bumps_the_revision(make):
     select_add_cell(model)
     press(model, "Return")
     revision = model.revision
-    assert model.submit_form("Jellyfin", "http://192.168.1.20:8096", "") is True
+    model.submit_form("Jellyfin", "http://192.168.1.20:8096", "")
     assert model.dialog is None
     assert names(model)[-1] == "Jellyfin"
     assert model.tiles[model.selected]["name"] == "Jellyfin"
@@ -132,7 +132,7 @@ def test_a_rejected_save_keeps_the_dialog_and_the_grid(make):
     select_add_cell(model)
     press(model, "Return")
     revision = model.revision
-    assert model.submit_form("Bad", "file:///x", "") is False
+    model.submit_form("Bad", "file:///x", "")
     assert "file:" in model.dialog.error
     assert len(model.tiles) == 4
     assert model.revision == revision
@@ -188,7 +188,7 @@ def test_editing_through_the_menu_renames_and_keeps_the_tile_selected(make):
     press(model, "Right", "F2", "Return")  # Netflix -> Edit
     form = model.dialog
     assert (form.title, form.name) == ("Edit Tile", "Netflix")
-    assert model.submit_form("Movies", form.url, form.allow) is True
+    model.submit_form("Movies", form.url, form.allow)
     assert model.tiles[1]["name"] == "Movies"
     assert model.tiles[1]["id"] == "netflix"
     assert model.selected == 1

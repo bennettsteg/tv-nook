@@ -1,13 +1,7 @@
 #!/bin/bash
-# Package postrm: runs after the files are removed.
-#
-# remove: deletes what TV Nook generated outside the package's own files (the browser Policy,
-#         the sudoers and polkit rules, the service and seatd drop-ins) and says so.
-# purge:  dpkg itself deletes the config file and the Sway config (they are conffiles), so any
-#         edits the owner made go with them; this only tidies the leftovers.
-#
-# Neither deletes the `tv` user, its home, the Profiles, or /var/lib/tv-nook with the Tiles
-# file, and neither undoes what the separate hardware setup command did.
+# Package postrm: on remove it deletes what TV Nook generated outside the package's files (the
+# browser Policy, the sudoers and polkit rules, the service and seatd drop-ins); on purge it
+# tidies leftovers. Neither touches the `tv` user, its home, the Tiles, or the setup commands' work.
 
 set -e
 
@@ -19,7 +13,7 @@ systemd_running() {
 }
 
 case "${1}" in
-    remove)
+    remove)  # generated files only; the package's own files are removed by dpkg
         policy="${root}/etc/brave/policies/managed/tv-nook.json"
         if [ -e "${policy}" ] || [ -L "${policy}" ]; then
             rm -f -- "${policy}"
@@ -36,7 +30,7 @@ case "${1}" in
             systemctl daemon-reload || true
         fi
         ;;
-    purge)
+    purge)  # the conffiles themselves are deleted by dpkg; this clears dpkg's leftover copies
         rm -f -- "${root}"/etc/tv-nook/*.dpkg-old "${root}"/etc/tv-nook/*.dpkg-dist \
             "${root}"/etc/tv-nook/*.dpkg-new "${root}"/etc/tv-nook/*.dpkg-bak
         rmdir --ignore-fail-on-non-empty -- "${root}/etc/tv-nook" 2>/dev/null || true

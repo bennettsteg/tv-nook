@@ -3,12 +3,14 @@
 launcher/scripts/* text eol=lf
 data/** text eol=lf
 # A picture is not text: never rewrite its line endings (listed after the rule above).
-# This covers the wallpaper and the bundled Preset icons.
+# This covers the wallpaper.
 *.png binary
 *.conf text eol=lf
 *.sh text eol=lf
 # The package scripts, control files and unit run on Linux, and `control` and `conffiles` are
 # read by dpkg: Unix line endings always.
 packaging/** text eol=lf
+# The container-only setup command and the Proxmox host examples run or are read on Linux too.
+container/** text eol=lf
 # The workflow is read by GitHub's Linux runners.
 .github/** text eol=lf

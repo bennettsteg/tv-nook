@@ -1,30 +1,11 @@
 #!/bin/bash
-# tv-nook-install: the generic, repeatable setup steps of the TV Nook package.
-#
-# Installed as /usr/lib/tv-nook/tv-nook-install. The package's postinst runs it after every
-# install and upgrade; the owner can run it by hand after editing TV_USER or TV_TTY in
-# /etc/tv-nook/tv-nook.conf (those two are read here, at install time, because systemd cannot
-# read them while the service starts):  sudo /usr/lib/tv-nook/tv-nook-install
-#
-# It is IDEMPOTENT: every step first checks whether it is already done, so running it twice
-# (or on every upgrade) changes nothing the second time. It never touches the Tiles file, the
-# user's home, or an existing user. It never downloads anything.
-#
-# What it does, in order:
-#   1. creates the user only if missing (an existing user is never changed)
-#   2. creates /var/lib/tv-nook (writable by the user) and the Policy folder
-#   3. enables lingering for the user (so /run/user/<uid> exists at boot)
-#   4. installs the sudoers rule and the polkit rule, for the configured user
-#   5. detects container versus bare metal and writes the service drop-in (and, in a
-#      container, the seatd drop-in); enables the service
-#   6. builds the Policy with the root helper
-# Container and hardware steps (the /run/udev mount, HDMI sound) are NOT here: they belong to
-# the separate setup command.
-#
-# DPKG_ROOT: like Debian's own scripts, every file path is relative to ${DPKG_ROOT:-} so the
-# tests can install into a scratch folder. The commands that act on the running system
-# (useradd, loginctl, systemctl, ...) are not redirected: the tests put stand-ins for them
-# first on PATH. Outside the tests DPKG_ROOT is empty.
+# tv-nook-install: the repeatable setup steps of the TV Nook package, run by postinst after every
+# install and upgrade (run it by hand after editing TV_USER or TV_TTY in tv-nook.conf).
+# It creates the user if missing, the data folders, lingering, the sudoers and polkit rules, the
+# service drop-in (seatd or logind) and the Policy. Every step checks first, so a second run
+# changes nothing; it never touches the Tiles, the user's home or an existing user.
+# The sound and container setup are separate commands. DPKG_ROOT (empty outside tests) prefixes
+# every file path so tests can install into a scratch folder.
 
 set -euo pipefail
 
@@ -35,9 +16,9 @@ root="${root%/}"
 TV_USER="tv"
 TV_TTY="tty1"
 
-changed=0
+changed=0  # set when any file really changed, so systemd is reloaded only then
 tmp=""
-tmpfiles=()
+tmpfiles=()  # temporary files to delete on exit
 
 say() {
     echo "tv-nook: $*"
@@ -54,10 +35,9 @@ cleanup() {
         rm -f -- "${file}"
     done
 }
-trap cleanup EXIT
+trap cleanup EXIT  # runs however the script ends
 
-# put_file TEMPFILE DEST MODE: move TEMPFILE to DEST unless DEST already has the same content.
-# Either way DEST ends with MODE. Sets `changed` only when DEST really changed.
+# put_file TEMPFILE DEST MODE: move TEMPFILE to DEST unless it is identical; sets `changed` if not.
 put_file() {
     local tmp="${1}" dest="${2}" mode="${3}"
     if [ -f "${dest}" ] && [ ! -L "${dest}" ] && cmp -s -- "${tmp}" "${dest}"; then
@@ -70,9 +50,8 @@ put_file() {
     changed=1
 }
 
-# new_temp DEST: sets `tmp` to a fresh temporary file next to DEST (same folder, so the move
-# is atomic). The name contains a dot, so sudo and systemd ignore it while it exists. Not run
-# in a subshell, so the cleanup trap knows the file.
+# new_temp DEST: sets `tmp` to a fresh temporary file next to DEST (same folder, so the move is
+# atomic; the dot in its name makes sudo and systemd ignore it). Not run in a subshell, so the trap sees it.
 new_temp() {
     tmp="$(mktemp -- "${1}.XXXXXX")"
     tmpfiles+=("${tmp}")
@@ -99,16 +78,15 @@ if [ -f "${conf}" ]; then
     . "${conf}"
 fi
 
-# The same patterns launcher/tvnook/config.py applies. A bad value stops here, before anything
-# is changed, because these values end up in unit files and sudoers.
+# Same patterns as config.py: a bad value stops here, before anything changes (they end up in sudoers).
 [[ "${TV_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "TV_USER in ${conf} is not a valid user name"
 [[ "${TV_TTY}" =~ ^(tty[0-9]{1,2})?$ ]] || die "TV_TTY in ${conf} must be empty or like tty1"
 
 # --- Container or bare metal ------------------------------------------------------
 
-# `systemd-detect-virt --container` prints "none" and exits 1 on bare metal. Only that clean
-# answer counts as bare metal; any other result is treated as a container, the same rule as
-# launcher/tvnook/container.py (seatd also works on bare metal, logind does not in a container).
+# Only a clean "none" (exit 1) from `systemd-detect-virt --container` means a full machine; any
+# other answer counts as a container (same rule as container.py). Container-specific lines below
+# are marked "CONTAINER ONLY" and listed in container/README.md.
 virt_status=0
 systemd-detect-virt --container >/dev/null 2>&1 || virt_status=$?
 if [ "${virt_status}" -eq 1 ]; then
@@ -124,9 +102,8 @@ fi
 if getent passwd "${TV_USER}" >/dev/null; then
     say "user ${TV_USER} exists, leaving it as it is"
 else
-    # Only groups that exist on this machine. The user needs them to open the screen, sound
-    # and the remote when seatd (not logind) hands out the devices. seatd's own group is
-    # called _seatd on Debian and Ubuntu, seat elsewhere.
+    # Only groups that exist here; the user needs them to open the screen, sound and remote
+    # (seatd's own group is _seatd on Debian and Ubuntu, seat elsewhere).
     groups=""
     for group in audio video render input _seatd seat; do
         if getent group "${group}" >/dev/null; then
@@ -145,9 +122,8 @@ uid="$(getent passwd "${TV_USER}" | cut -d: -f3)"
 
 # --- 2. Default folders -----------------------------------------------------------
 
-# The Tiles file and the icons live here, so the user must be able to write to it. Only the
-# folders are created and owned: the Tiles file inside is the user's and is never touched
-# (the Launcher copies the Presets into it on first run).
+# The Tiles file and icons live here, so the user must be able to write to it. Only the folders
+# are created: the Tiles file inside is the user's and never touched.
 for dir in "${root}/var/lib/tv-nook" "${root}/var/lib/tv-nook/icons"; do
     install -d -m 0755 -- "${dir}"
     chown "${TV_USER}:" -- "${dir}"
@@ -157,8 +133,7 @@ install -d -m 0755 -- "${root}/etc/brave/policies/managed"
 
 # --- 3. Lingering -----------------------------------------------------------------
 
-# Lingering makes systemd start the user's manager (and create /run/user/<uid>) at boot
-# instead of at login. That is what the service waits for. systemd records it as a file.
+# Lingering makes systemd create /run/user/<uid> at boot instead of at login (the service waits for it).
 linger_file="${root}/var/lib/systemd/linger/${TV_USER}"
 if [ -e "${linger_file}" ]; then
     say "lingering already enabled for ${TV_USER}"
@@ -166,8 +141,7 @@ else
     if loginctl enable-linger "${TV_USER}"; then
         say "enabled lingering for ${TV_USER}"
     else
-        # logind is not reachable (for example while building an image). The file is exactly
-        # what `loginctl enable-linger` writes, so the next boot picks it up.
+        # logind is not reachable (e.g. building an image): write the file enable-linger would.
         install -d -m 0755 -- "${root}/var/lib/systemd/linger"
         : >"${linger_file}"
         say "logind not reachable: enabled lingering for ${TV_USER} by writing its file"
@@ -212,7 +186,7 @@ new_temp "${dest}"
     # The user's runtime directory (/run/user/<uid>) must exist before Sway starts.
     echo "Requires=user-runtime-dir@${uid}.service"
     echo "After=user-runtime-dir@${uid}.service"
-    if [ "${in_container}" -eq 1 ]; then
+    if [ "${in_container}" -eq 1 ]; then # CONTAINER ONLY: seatd instead of logind
         echo "Wants=seatd.service"
     fi
     if [ -n "${TV_TTY}" ]; then
@@ -225,7 +199,7 @@ new_temp "${dest}"
     echo "User=${TV_USER}"
     echo "Environment=XDG_RUNTIME_DIR=/run/user/${uid}"
     echo "Environment=XDG_SESSION_TYPE=wayland"
-    if [ "${in_container}" -eq 1 ]; then
+    if [ "${in_container}" -eq 1 ]; then # CONTAINER ONLY: seatd instead of logind
         echo "Environment=LIBSEAT_BACKEND=seatd"
     else
         # Bare metal: a login PAM session registers with logind, which hands out the devices.
@@ -249,7 +223,7 @@ put_file "${tmp}" "${dest}" 0644
 
 seatd_dropin="${root}/etc/systemd/system/seatd.service.d/tv-nook.conf"
 seatd_changed=0
-if [ "${in_container}" -eq 1 ]; then
+if [ "${in_container}" -eq 1 ]; then # CONTAINER ONLY: the seatd drop-in
     # Without a virtual terminal seatd must not wait for one (SEATD_VTBOUND=0).
     install -d -m 0755 -- "${seatd_dropin%/*}"
     new_temp "${seatd_dropin}"
@@ -281,8 +255,7 @@ fi
 if [ "${in_container}" -eq 1 ] && ! systemctl is-enabled --quiet seatd.service; then
     systemctl enable seatd.service
 fi
-# Enabled, not started: the Sway session takes over the screen, so the owner starts it with
-# `systemctl start tv-nook` or a reboot, after the hardware setup.
+# Enabled, not started: the session takes over the screen, so the owner starts it or reboots.
 if ! systemctl is-enabled --quiet tv-nook.service; then
     systemctl enable tv-nook.service
     say "enabled tv-nook.service (starts at boot)"
@@ -290,12 +263,10 @@ fi
 
 # --- 6. The Policy ----------------------------------------------------------------------
 
-# Last, so a problem here (an unreadable Tiles file) cannot stop the steps above. The helper
-# re-validates every URL; on error it leaves the previous Policy untouched.
+# Last, so a problem here (an unreadable Tiles file) cannot stop the steps above.
 helper="${root}/usr/lib/tv-nook/tv-nook-policy-helper"
 if [ -n "${root}" ]; then
-    # The helper's paths are fixed on purpose and cannot follow DPKG_ROOT; in a scratch root
-    # only a stand-in named by the tests may run, never the real helper.
+    # The helper's paths are fixed and can't follow DPKG_ROOT: in a scratch root only a test stand-in runs.
     helper="${TV_NOOK_POLICY_HELPER:-}"
 fi
 if [ -z "${helper}" ]; then

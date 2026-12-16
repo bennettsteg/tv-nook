@@ -62,6 +62,8 @@ def test_a_tagged_release_builds_the_deb_after_the_checks_pass():
     assert "needs: checks" in release
     assert "packaging/build-deb.sh" in release
     assert "upload-artifact" in release
+    # The one-command install downloads these two names from the latest release.
+    assert "dist/tv-nook.deb" in release and "dist/install.sh" in release
 
 
 def test_the_release_refuses_a_tag_that_does_not_match_the_version_in_pyproject():

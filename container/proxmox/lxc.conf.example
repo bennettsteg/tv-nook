@@ -1,7 +1,7 @@
 # TV Nook: lines for the container's config on the PROXMOX HOST.
 #
 # Append these to /etc/pve/lxc/<container id>.conf, then stop and start the container.
-# Run `tv-nook-setup-hardware --proxmox` inside the container to get this file with the
+# Run `tv-nook-setup-container --proxmox` inside the container to get this file with the
 # values below filled in (the @NAME@ words), or replace them by hand:
 #
 #   @VIDEO_GID@ @RENDER_GID@ @AUDIO_GID@   the container's gids for video, render and audio
@@ -38,5 +38,5 @@ lxc.mount.entry: /dev/input dev/input none bind,optional,create=dir
 
 # The host's udev database, read-only, shared at a spare place inside the container. The
 # container does not run udev, but the input library needs this data to tell a keyboard
-# from a mouse. `tv-nook-setup-hardware` bind-mounts it on /run/udev inside the container.
+# from a mouse. `tv-nook-setup-container` bind-mounts it on /run/udev inside the container.
 lxc.mount.entry: /run/udev @UDEV_SOURCE@ none bind,ro,optional,create=dir

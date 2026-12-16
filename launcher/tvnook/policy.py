@@ -1,27 +1,14 @@
-"""The Policy builder: static base Policy + Tiles -> the Policy Brave will read.
+"""Builds the browser Policy: the shipped base Policy plus the parts that depend on the Tiles.
 
-The shipped base Policy holds everything that never changes (block all URLs,
-popups off, telemetry off ...). This module adds the two parts that depend on
-the user's Tiles:
-
-* URLAllowlist              - the Allowlist: the domains the browser may visit.
-* BraveShieldsEnabledForUrls - one Shields entry per Allowlist domain, so ad
-                               blocking is switched on for every Tile's site.
-
-Pure logic: no files, no root, so it runs on Windows too.
+It adds the Allowlist (the domains the browser may visit) and one ad-blocking Shields entry per
+allowed domain. Pure logic with no files or root, so it runs on Windows too.
 """
 
-# Open questions for this phase. They live here and nowhere else; each needs the
-# real Brave on the real machine to answer.
-#
-# TODO(policy reload): How quickly does a running Brave pick up a rewritten Policy
-#   file: immediately, after a few seconds, or only after a restart? Matters
-#   because a Tile is saved as soon as the helper succeeds. Check with
-#   brave://policy after adding a Tile while an App is open.
-# TODO(brave:// blocked): Does URLBlocklist ["*"] also block brave://settings and
-#   brave://components even though they are in URLAllowlist (the base Policy lists
-#   them for Widevine setup)? (Whether a policy can enable Widevine directly is a
-#   separate question; it lives in widevine.py with the other Browser setup ones.)
+# Open questions (they need the real Brave to answer; each lives here only):
+# TODO(policy reload): how quickly does a running Brave pick up a rewritten Policy file?
+#   Check brave://policy after adding a Tile while an App is open.
+# TODO(brave:// blocked): does URLBlocklist ["*"] also block brave://settings and
+#   brave://components although they are in URLAllowlist (needed for Widevine setup)?
 
 from tvnook.tiles import allowlist_for
 
@@ -29,18 +16,19 @@ from tvnook.tiles import allowlist_for
 def build_policy(tiles, base):
     """Return the Policy (a dict) for `tiles`, merged onto the static `base` Policy.
 
-    List values the base already has (e.g. the browser's own settings pages in
-    URLAllowlist) are kept and the generated entries are added after them.
-    Raises TilesError if a Tile's URL or Extra allowed domain is not allowed.
+    Entries the base already lists are kept, the generated ones follow. Raises TilesError
+    if a Tile's URL or Extra allowed domain is not allowed.
     """
-    allowlist = allowlist_for(tiles)
+    allowlist = allowlist_for(tiles)  # validates every URL again
     generated = {
         "URLAllowlist": allowlist,
         "BraveShieldsEnabledForUrls": [_shields_pattern(entry) for entry in allowlist],
     }
     policy = dict(base)
     for key, entries in generated.items():
-        policy[key] = list(dict.fromkeys([*base.get(key, []), *entries]))
+        policy[key] = list(
+            dict.fromkeys([*base.get(key, []), *entries])
+        )  # base first, no duplicates
     return policy
 
 

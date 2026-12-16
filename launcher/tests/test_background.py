@@ -128,10 +128,9 @@ def test_saving_a_tile_ignores_input_until_it_is_done_then_shows_the_new_tile(tm
     model.click(model.add_index)  # the Add Tile dialog
     names_before = names(model)
 
-    saved = model.submit_form("Jellyfin", "http://192.168.1.20:8096", "")
+    model.submit_form("Jellyfin", "http://192.168.1.20:8096", "")
 
-    assert saved is False  # not saved yet: the worker is still on it
-    assert model.busy is True
+    assert model.busy is True  # not saved yet: the worker is still on it
     assert model.message == "Saving the Tile..."
     selected = model.selected
     model.press("Escape")  # ignored: the form cannot be cancelled half way

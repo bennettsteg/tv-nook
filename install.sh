@@ -1,29 +1,25 @@
 #!/bin/bash
-# install.sh: the development install script. Builds the TV Nook .deb from this checkout and
-# installs it, for fast local testing on an Ubuntu Server 26.04 machine (bare metal or LXC).
+# install.sh: installs TV Nook with apt, so the package's own install script does the real work.
 #
-#   ./install.sh
+#   ./install.sh                build the .deb from this checkout and install it (development)
+#   ./install.sh --release      download the latest released .deb and install it (no checkout needed)
+#   add --yes to add Brave's apt repository without asking
 #
-# It does the same steps as the package because it IS the package: it builds the .deb with
-# packaging/build-deb.sh and installs it with apt, so the package's own install script
-# (packaging/tv-nook-install, run by postinst) does the real work. Nothing is copied by hand,
-# so this script cannot drift from the package. Each run gets a new version (the version in
-# pyproject.toml plus +dev and the time), so apt always installs the files of the current checkout.
+# One command from a release (needs sudo; the service is enabled but not started):
+#   curl -fsSL https://github.com/bennettsteg/tv-nook/releases/latest/download/install.sh | bash -s -- --release
 #
-# This is the only place that adds Brave's apt repository. The package itself depends on
-# brave-browser and never downloads anything. If Brave cannot be installed from the machine's
-# apt sources, this script prints exactly what it would add and asks before doing it. Brave
-# already installable means nothing is asked and nothing is added.
-#
-# Needs sudo (or run it as root). It builds as the current user, so dist/ is never root-owned.
-# The service is enabled but not started: `sudo systemctl start tv-nook` or reboot.
-# More in the root README.md ("Development").
+# It is the only place that adds Brave's apt repository. Brave stays its own apt package, so it gets
+# security updates from Brave's repository. If it isn't installable the script prints exactly what it
+# would add and asks first (unless --yes).
 
 set -euo pipefail
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"  # the checkout (development mode only)
+release_url="https://github.com/bennettsteg/tv-nook/releases/latest/download/tv-nook.deb"
+mode="dev"  # dev: build from the checkout; release: download the latest release
+assume_yes=0  # 1: add Brave's repository without asking
 
-# Brave's own apt repository, the same three things the root README.md shows.
+# Brave's own apt repository: the same three things the root README.md shows.
 brave_key_url="https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg"
 brave_key_file="/usr/share/keyrings/brave-browser-archive-keyring.gpg"
 brave_source_file="/etc/apt/sources.list.d/brave-browser-release.list"
@@ -39,9 +35,10 @@ die() {
 }
 
 usage() {
-    echo "usage: ./install.sh"
-    echo "Builds the TV Nook .deb from this checkout and installs it. Asks before adding"
-    echo "Brave's apt repository (only when Brave cannot be installed already)."
+    echo "usage: ./install.sh [--release] [--yes]"
+    echo "Installs TV Nook: builds the .deb from this checkout, or with --release downloads the"
+    echo "latest released one. Asks before adding Brave's apt repository (only when Brave cannot be"
+    echo "installed already); --yes answers that question with yes."
 }
 
 # as_root COMMAND...: run a command as root, through sudo unless already root.
@@ -60,29 +57,48 @@ brave_installable() {
     [ -n "${candidate}" ] && [ "${candidate}" != "(none)" ]
 }
 
-case "${1:-}" in
-    "") ;;
-    -h | --help)
-        usage
-        exit 0
-        ;;
-    *)
-        usage >&2
-        exit 2
-        ;;
-esac
+while [ "$#" -gt 0 ]; do
+    case "${1}" in
+        --release) mode="release" ;;
+        --yes) assume_yes=1 ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
 
 for program in apt-get apt-cache dpkg-deb; do
     command -v "${program}" >/dev/null || die "${program} not found: this needs Ubuntu or Debian"
 done
+if [ "${mode}" = "release" ]; then
+    command -v curl >/dev/null || die "curl not found: install it with apt, or run ./install.sh without --release"
+fi
 if [ "$(id -u)" -ne 0 ]; then
     command -v sudo >/dev/null || die "sudo not found: run this as root or install sudo"
 fi
 
-# --- 1. Build the package (changes nothing but dist/) ------------------------------------
+# --- 1. Get the package (changes nothing on the machine) ---------------------------------
 
-deb="$("${repo}/packaging/build-deb.sh" --dev --output "${repo}/dist")"
-say "built ${deb}"
+if [ "${mode}" = "release" ]; then
+    # A folder apt can read (the _apt user), removed again when the script ends.
+    work="$(mktemp -d)"
+    chmod 0755 "${work}"
+    trap 'rm -rf -- "${work}"' EXIT
+    deb="${work}/tv-nook.deb"
+    say "downloading ${release_url}"
+    curl -fsSLo "${deb}" "${release_url}" || die "could not download the release package (is there a release yet?)"
+    dpkg-deb --info "${deb}" >/dev/null || die "the downloaded file is not a Debian package"
+    say "downloaded ${deb}"
+else
+    deb="$("${repo}/packaging/build-deb.sh" --dev --output "${repo}/dist")"
+    say "built ${deb}"
+fi
 
 # --- 2. Brave's apt repository (the only place it is ever added) ------------------------
 
@@ -99,9 +115,19 @@ else
     echo "       ${brave_source_line}"
     echo "  3. run: apt-get update"
     echo
-    printf "Add Brave's apt repository and continue? [y/N] "
     answer=""
-    read -r answer || true
+    if [ "${assume_yes}" -eq 1 ]; then
+        answer="y"
+        echo "--yes given: adding it without asking."
+    else
+        printf "Add Brave's apt repository and continue? [y/N] "
+        if [ -f "${BASH_SOURCE[0]:-}" ]; then
+            read -r answer || true
+        else
+            # Run as `curl ... | bash`: stdin is the script itself, so ask on the terminal.
+            { read -r answer </dev/tty; } 2>/dev/null || true
+        fi
+    fi
     case "${answer}" in
         y | Y | yes | YES | Yes) ;;
         *)
@@ -118,8 +144,7 @@ fi
 
 # --- 3. Install the package (its postinst runs tv-nook-install) -------------------------
 
-# --reinstall: the same files again are fine. A conffile edited on both sides makes dpkg ask;
-# that is the same question an upgrade of the released package asks.
+# --reinstall: installing the same files again is fine (dpkg asks about conffiles edited both sides).
 say "installing it with apt (the package runs its own install script)"
 as_root apt-get install -y --reinstall "${deb}"
 

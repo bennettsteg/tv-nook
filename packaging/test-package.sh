@@ -1,30 +1,17 @@
 #!/bin/bash
-# test-package.sh: tests the real .deb, including "install script run twice".
-#
-#   packaging/test-package.sh
-#
-# Builds the package, then installs, upgrades, removes and purges it with the real dpkg into a
-# scratch folder (dpkg --root, no chroot, no root rights needed; needs dpkg 1.21.2 or newer).
-# Everything that would change the running machine is replaced by a stand-in command that only
-# writes to a log: useradd, chown, loginctl, systemctl, systemd-detect-virt, visudo, and curl,
-# wget and apt (which must never be called). Nothing outside the scratch folder is touched, so
-# it is safe on a development machine as well as in an Ubuntu container.
-#
-# The Policy helper is replaced too, because its paths are fixed to / on purpose. If
-# python3-tldextract is installed the stand-in runs the real Policy builder on the scratch
-# folder; otherwise it writes a marker file.
-#
-# Exit code 0: every check passed. 77: this machine cannot run it (no dpkg-deb or old dpkg).
+# test-package.sh: builds the real .deb, then installs, upgrades, removes and purges it with the
+# real dpkg into a scratch folder (no root needed, dpkg 1.21.2 or newer), including running the
+# install script twice. Commands that would change the machine are stand-ins that only log, and
+# curl, wget and apt must never be called. Exit 0: all checks passed; 77: this machine can't run it.
 
 # shellcheck disable=SC2016,SC2317,SC2329
-# (SC2016: the stand-in commands are written as single-quoted text on purpose. SC2317 and
-# SC2329: the check functions are called through `check`, which ShellCheck cannot follow.)
+# (the stand-ins are single-quoted text on purpose; the check functions are called through `check`)
 
 set -uo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-if ! command -v dpkg-deb >/dev/null || ! command -v dpkg >/dev/null; then
+if ! command -v dpkg-deb >/dev/null || ! command -v dpkg >/dev/null; then  # nothing to test with
     echo "skip: dpkg is not installed"
     exit 77
 fi
@@ -36,7 +23,7 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf -- "${work}"' EXIT
 
-passed=0
+passed=0  # counts for the summary at the end
 failed=0
 
 pass() {
@@ -278,8 +265,8 @@ check "bare metal: logind, a login session and the TTY" bash -c "grep -q 'LIBSEA
 check "bare metal: no seatd drop-in" test ! -e "${root}/etc/systemd/system/seatd.service.d/tv-nook.conf"
 check "the service waits for the user's runtime directory" bash -c "grep -q 'Requires=user-runtime-dir@1000.service' '${service_dropin}' && grep -q 'After=user-runtime-dir@1000.service' '${service_dropin}'"
 check "runs Sway as tv" in_file "${service_dropin}" "User=tv"
-check "the shipped files are in place" bash -c "cd '${root}' && test -x usr/lib/tv-nook/tv-nook-policy-helper && test -x usr/lib/tv-nook/tv-nook-respawn && test -f usr/share/tv-nook/policy-base.json && test -f usr/share/tv-nook/wallpaper.png && test -f usr/share/tv-nook/icons/netflix.png && test -f etc/tv-nook/sway.conf && test -f etc/tv-nook/tv-nook.conf && test -f usr/lib/python3/dist-packages/tvnook/launcher.py"
-check "ships the hardware setup command and the Proxmox examples" bash -c "cd '${root}' && test -x usr/sbin/tv-nook-setup-hardware && test -f usr/share/tv-nook/proxmox/lxc.conf.example && test -f usr/share/tv-nook/proxmox/99-tv-nook-remote.rules.example"
+check "the shipped files are in place" bash -c "cd '${root}' && test -x usr/lib/tv-nook/tv-nook-policy-helper && test -x usr/lib/tv-nook/tv-nook-respawn && test -f usr/share/tv-nook/policy-base.json && test -f usr/share/tv-nook/wallpaper.png && test -f etc/tv-nook/sway.conf && test -f etc/tv-nook/tv-nook.conf && test -f usr/lib/python3/dist-packages/tvnook/launcher.py"
+check "ships the hardware setup command, the container setup command and the Proxmox examples" bash -c "cd '${root}' && test -x usr/sbin/tv-nook-setup-hardware && test -x usr/sbin/tv-nook-setup-container && test -f usr/share/tv-nook/container/proxmox/lxc.conf.example && test -f usr/share/tv-nook/container/proxmox/99-tv-nook-remote.rules.example"
 check "installing never runs the hardware setup (no mount, no amixer, no alsactl, no fstab)" bash -c "! grep -qE '^(mount|umount|amixer|alsactl) ' '${state}/log' && test ! -e '${root}/etc/fstab' && test ! -e '${root}/var/lib/tv-nook/hardware-setup'"
 check "never calls the network" bash -c "! grep -qE '^(curl|wget|apt|apt-get|pip|pip3) ' '${state}/log'"
 check "leaves the Tiles file alone" bash -c "[ \"\$(sha256sum '${root}/var/lib/tv-nook/tiles.json')\" = '${tiles_before}' ] && [ \"\$(stat -c %Y '${root}/var/lib/tv-nook/tiles.json')\" = '${tiles_time}' ]"

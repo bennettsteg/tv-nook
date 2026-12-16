@@ -20,9 +20,7 @@ def world(tmp_path):
     fetch = FakeFetch()
     fetch.page(SITE, '<link rel="icon" sizes="64x64" href="/i.png">')
     fetch.image(SITE + "i.png", png(64))
-    bundled = tmp_path / "bundled"
-    bundled.mkdir()
-    icons = IconStore(tmp_path / "icons", bundled, fetch=fetch, clock=lambda: 0.0)
+    icons = IconStore(tmp_path / "icons", fetch=fetch, clock=lambda: 0.0)
     store = TilesStore(tmp_path / "tiles.json", icons=icons)
     return store, icons, fetch, tmp_path
 
@@ -143,18 +141,25 @@ def test_removing_a_tile_deletes_its_icon_but_not_the_others(world):
     assert icons.path_for({"id": "movies", "url": SITE}) is None
 
 
-def test_the_presets_copied_on_first_run_use_bundled_icons_with_no_fetch(world):
+def test_the_presets_copied_on_first_run_get_their_icons_like_any_other_tile(world):
     store, icons, fetch, tmp_path = world
-    for name in ("youtube", "netflix", "twitch", "prime-video"):
-        (tmp_path / "bundled" / f"{name}.png").write_bytes(png(256))
-
+    for host in ("www.youtube.com", "www.netflix.com"):
+        fetch.page(f"https://{host}", '<link rel="icon" sizes="64x64" href="/i.png">')
+        fetch.image(f"https://{host}/i.png", png(64))
     tiles = load_tiles(store)
-
-    assert fetch.calls == []
+    assert fetch.calls == []  # first run itself fetches nothing
     assert icon_files(tmp_path) == []
-    assert [icons.path_for(t).name for t in tiles] == [
-        "youtube.png",
-        "netflix.png",
-        "twitch.png",
-        "prime-video.png",
-    ]
+
+    found = icons.fill_missing(tiles)
+
+    assert found == 2  # twitch and prime-video have no canned site: they stay letter squares
+    assert icon_files(tmp_path) == ["netflix.png", "youtube.png"]
+
+
+def test_fill_missing_leaves_tiles_that_already_have_an_icon_alone(world):
+    store, icons, fetch, _tmp = world
+    tile = store.add("Movies", SITE)
+    fetch.calls.clear()
+
+    assert icons.fill_missing([tile]) == 0
+    assert fetch.calls == []

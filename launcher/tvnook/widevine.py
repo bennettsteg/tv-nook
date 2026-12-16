@@ -1,23 +1,15 @@
-"""Browser setup: the page where Widevine is switched on, for Netflix-type playback.
+"""The Browser setup page address: where Widevine (DRM playback, e.g. Netflix) is switched on.
 
-Netflix and similar sites play protected (DRM) video only if the browser's Widevine
-component is on. Brave ships with it off, and it is a setting only a person can switch
-(Settings > Browser setup opens the page; Browser.launch_setup() opens it). The page needs
-to be reachable although the Policy blocks everything else: the base Policy allows
-`brave://settings` and `brave://components` (data/policy/policy-base.json).
+Brave ships with Widevine off and only a person can switch it, so Settings > Browser setup opens
+this page; the base Policy allows `brave://settings` and `brave://components` for it.
 
-OPEN QUESTIONS (the only ones for Browser setup; all need the real hardware and Netflix)
-----------------------------------------------------------------------------------------
-TODO(widevine profiles): does a Tile's Profile play DRM content after Widevine was
-     switched on in the setup Profile (`_setup`), or must it be switched on again for
-     each Profile? (Brave keeps the Widevine switch in the browser-wide Local State, so
-     one switch is expected to be enough; unverified.)
-TODO(netflix quality): which quality does Netflix give in Brave on Linux (Widevine
-     L3 normally means at most 720p), and does it change with the extra flags?
-TODO(widevine policy): can a policy or a preference switch Widevine on directly, so no
-     settings page is needed? If so, this page and the two Policy entries for
-     `brave://settings` and `brave://components` can go. Related and also open: whether
-     the blanket URLBlocklist really lets those two pages through (see policy.py).
+Open questions (need the real hardware and Netflix; each lives here only):
+TODO(widevine profiles): does a Tile's Profile play DRM after Widevine is switched on in the setup
+     Profile (`_setup`)? One switch should be enough (browser-wide Local State); unverified.
+TODO(netflix quality): which quality does Netflix give in Brave on Linux (Widevine L3: usually
+     720p at most), and do the extra flags change it?
+TODO(widevine policy): can a policy switch Widevine on directly? If so, this page and its two
+     Policy entries can go.
 """
 
 # The page with the Widevine switch.

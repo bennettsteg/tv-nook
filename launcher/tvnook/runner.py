@@ -1,18 +1,18 @@
 """The subprocess boundary: the one function that runs an external command.
 
-All Sway, Browser and Settings code runs commands through `run()` and nothing
-else. It takes a list of arguments, never a shell string, so no text can ever be
-read as a command (there is no shell to read it).
+All Sway, Browser and Settings code goes through `run()`. It takes a list of arguments, never a
+shell string, so no text can be read as a command.
 """
 
 import subprocess
 from dataclasses import dataclass
 
-# The exit code shells use for "command not found". We reuse it so callers can
-# treat a missing program like any other failed command.
-NOT_FOUND = 127
-# The exit code `timeout(1)` uses; run() reports a command that ran out of time with it.
-TIMED_OUT = 124
+NOT_FOUND = 127  # the shell's "command not found" code, so a missing program is just a failure
+TIMED_OUT = 124  # what `timeout(1)` uses; run() reports a command that ran out of time with it
+
+
+class ActionError(RuntimeError):
+    """A viewer's request failed (sound, Wi-Fi, power, browser). The message is for them."""
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,14 @@ def describe_failure(what, result):
     return f"{what}: {detail[0]}" if detail else what
 
 
+def run_checked(run, args, error, what, *, timeout=None):
+    """Run `args` with `run`; raise `error(describe_failure(what, result))` if it fails."""
+    result = run(args, timeout=timeout)
+    if result.returncode != 0:
+        raise error(describe_failure(what, result))
+    return result
+
+
 def check_args(args):
     """Refuse anything that is not a non-empty list of strings."""
     if isinstance(args, (str, bytes)) or not isinstance(args, (list, tuple)):
@@ -41,9 +49,8 @@ def check_args(args):
 def run(args, *, timeout=None, background=False):
     """Run `args` (a list) and return a Result.
 
-    Waits for the command and captures its output, unless `background=True`: then
-    the command is started on its own and run() returns at once with returncode 0
-    (that is how an App is launched; it keeps running until it is closed).
+    Waits and captures output, unless `background=True`: then it starts the command on its own
+    and returns at once (how an App is launched).
     """
     check_args(args)
     try:
@@ -53,7 +60,7 @@ def run(args, *, timeout=None, background=False):
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                start_new_session=True,
+                start_new_session=True,  # not tied to the Launcher's process group
             )
             return Result(0)
         done = subprocess.run(

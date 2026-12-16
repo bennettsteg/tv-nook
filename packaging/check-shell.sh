@@ -1,14 +1,7 @@
 #!/bin/bash
-# check-shell.sh: run ShellCheck on every shell script in the repository.
-#
-#   packaging/check-shell.sh            check them all (needs shellcheck; exit 127 if missing)
-#   packaging/check-shell.sh --list     only print the files it would check, one per line
-#
-# A shell script is any file git knows (tracked, or new and not ignored) whose first line is a
-# bash or sh shebang. That finds scripts without a .sh name (the package's postinst, the install
-# script, the respawn loop) and also picks up a new script without anyone adding it to a list.
-# CI runs this same command, so it checks exactly what you can check by hand. The ShellCheck
-# settings are in .shellcheckrc at the repository root.
+# check-shell.sh: runs ShellCheck on every shell script in the repository (`--list` only prints them).
+# A script is any git-known file (tracked, or new and not ignored) whose first line is a bash or sh
+# shebang, so scripts without a .sh name are found and new ones need no list. CI runs the same command.
 
 set -euo pipefail
 

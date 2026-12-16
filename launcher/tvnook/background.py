@@ -1,13 +1,8 @@
-"""Background: run one slow job away from the GTK thread, with no GTK in it.
+"""Runs one slow job (saving a Tile, a Wi-Fi connect) on a worker thread, with no GTK in it.
 
-Saving a Tile can wait up to ten seconds for its website's icon, and connecting to Wi-Fi
-up to a minute. Done on the GTK thread the window would freeze meanwhile. A Background
-runs such a job on a worker thread and hands the result back through `deliver`, which in
-the window is `GLib.idle_add` (so the result is handled on the GTK main loop). While a job
-runs `busy` is true and the models ignore input.
-
-Without `deliver` (the default, and what the tests use) the job runs at once and its result
-is handled before `start()` returns, so the models behave exactly as if nothing were slow.
+The result is handed back through `deliver` (`GLib.idle_add` in the window) so it is handled on the
+GTK main loop, and `busy` is true meanwhile so the models ignore input. Without `deliver` (the
+tests) the job runs at once.
 """
 
 import threading
@@ -21,10 +16,9 @@ class Background:
         self.on_idle = None  # called on the main loop after every job, so the view can redraw
 
     def start(self, work, done):
-        """Run `work()` and then `done(its result)`. False if another job is still running.
+        """Run `work()` then `done(its result)`; False if a job is still running.
 
-        Only `work` runs on the worker thread: it must not touch the window or the models'
-        state beyond what it is given. `done` always runs where `deliver` puts it.
+        Only `work` runs on the worker thread, so it must not touch the window or the models.
         """
         if self.busy:
             return False
@@ -32,7 +26,9 @@ class Background:
             done(work())
             return True
         self.busy = True
-        threading.Thread(target=self._run, args=(work, done), daemon=True).start()
+        threading.Thread(
+            target=self._run, args=(work, done), daemon=True
+        ).start()  # dies with the app
         return True
 
     def _run(self, work, done):

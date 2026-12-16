@@ -1,13 +1,8 @@
 """The Launcher window (GTK 4): a fullscreen grid of Tiles.
 
-This file is deliberately thin. It draws what launcher_model.LauncherModel says
-(which Tile is selected, what the message line shows) and forwards key presses,
-clicks and pointer movement to it. All decisions live in the model, which has
-automated tests; this file is checked by hand (docs/checklist-phase-3-launcher.md)
-because it needs GTK 4 and a display, which the development machine does not have.
-
-Run it inside the Sway session as the `tv` user:  python3 -m tvnook.launcher
-Needs the system packages python3-gi and gir1.2-gtk-4.0 (not installable with pip).
+Deliberately thin: it draws what LauncherModel says and forwards keys, clicks and hovers to it. Run
+it in the Sway session with `python3 -m tvnook.launcher`; it needs the system packages python3-gi
+and gir1.2-gtk-4.0 and is checked by hand because it needs GTK and a display.
 """
 
 import argparse
@@ -24,6 +19,7 @@ from tvnook.apply import sudo_policy_step  # noqa: E402
 from tvnook.background import Background  # noqa: E402
 from tvnook.browser import Browser, default_data_dir  # noqa: E402
 from tvnook.config import DEFAULT_PATH, load_config  # noqa: E402
+from tvnook.gtk_util import mark, on_click  # noqa: E402
 from tvnook.icons import IconStore  # noqa: E402
 from tvnook.launcher_dialogs import CSS as DIALOG_CSS  # noqa: E402
 from tvnook.launcher_dialogs import DialogView  # noqa: E402
@@ -34,8 +30,8 @@ from tvnook.launcher_model import (  # noqa: E402
     load_tiles,
     tile_look,
 )
-from tvnook.paths import BUNDLED_ICONS_DIR, ICONS_DIR, TILES_FILE  # noqa: E402
-from tvnook.settings_model import SettingsModel, make_settings  # noqa: E402
+from tvnook.paths import ICONS_DIR, TILES_FILE  # noqa: E402
+from tvnook.settings_model import make_settings  # noqa: E402
 from tvnook.settings_view import CSS as SETTINGS_CSS  # noqa: E402
 from tvnook.settings_view import SettingsView, TopBar  # noqa: E402
 from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
@@ -62,7 +58,7 @@ window { background: rgba(16, 21, 27, 0.6); color: #f2f2f2; }
 
 
 def _icon_picture(icon_path):
-    """The Tile's stored icon as a 200x200 picture, or None if the file cannot be drawn."""
+    """The Tile's stored icon as a 200x200 picture, or None if the file can't be drawn."""
     try:
         picture = Gtk.Picture.new_for_paintable(Gdk.Texture.new_from_filename(str(icon_path)))
     except GLib.Error:  # a damaged file: fall back to the letter square
@@ -72,44 +68,45 @@ def _icon_picture(icon_path):
     return picture
 
 
-def _make_cell(tile, icon_path=None):
-    """One grid cell: the Tile's icon (or a coloured letter square), the name underneath."""
-    look = tile_look(tile)
+def _letter_label(text):
+    letter = Gtk.Label(label=text, hexpand=True)
+    letter.add_css_class("letter")
+    return letter
+
+
+def _build_cell(content, color_class, name):
+    """A grid cell: `content` on a square (coloured by `color_class`, if any), `name` below."""
     square = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
     square.add_css_class("square")
-    picture = _icon_picture(icon_path) if icon_path else None
-    if picture:
-        square.append(picture)
-    else:
-        letter = Gtk.Label(label=look.letter)
-        letter.add_css_class("letter")
-        square.add_css_class("c-" + look.color[1:])
-        square.append(letter)
-        letter.set_hexpand(True)
-    name = Gtk.Label(label=tile["name"], max_width_chars=16, ellipsize=Pango.EllipsizeMode.END)
-    name.add_css_class("name")
+    if color_class:
+        square.add_css_class(color_class)
+    square.append(content)
     cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, focusable=True)
     cell.add_css_class("cell")
     cell.append(square)
     cell.append(name)
     return cell
+
+
+def _name_label(text, **properties):
+    name = Gtk.Label(label=text, **properties)
+    name.add_css_class("name")
+    return name
+
+
+def _make_cell(tile, icon_path=None):
+    """One grid cell: the Tile's icon (or a coloured letter square), the name underneath."""
+    name = _name_label(tile["name"], max_width_chars=16, ellipsize=Pango.EllipsizeMode.END)
+    picture = _icon_picture(icon_path) if icon_path else None
+    if picture:
+        return _build_cell(picture, None, name)
+    look = tile_look(tile)
+    return _build_cell(_letter_label(look.letter), "c-" + look.color[1:], name)
 
 
 def _make_add_cell():
     """The "+ Add Tile" cell at the end of the grid."""
-    plus = Gtk.Label(label="+", hexpand=True)
-    plus.add_css_class("letter")
-    square = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-    square.add_css_class("square")
-    square.add_css_class("c-add")
-    square.append(plus)
-    name = Gtk.Label(label="Add Tile")
-    name.add_css_class("name")
-    cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, focusable=True)
-    cell.add_css_class("cell")
-    cell.append(square)
-    cell.append(name)
-    return cell
+    return _build_cell(_letter_label("+"), "c-add", _name_label("Add Tile"))
 
 
 class LauncherWindow(Gtk.ApplicationWindow):
@@ -120,6 +117,8 @@ class LauncherWindow(Gtk.ApplicationWindow):
         self.set_decorated(False)
 
         self.cells = []
+        # Its own worker (not the model's), so a long icon search never makes the grid ignore keys.
+        self._icon_worker = Background(GLib.idle_add)
         self.grid = Gtk.Grid(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self._fill_grid()
 
@@ -141,11 +140,13 @@ class LauncherWindow(Gtk.ApplicationWindow):
         page.append(body)
         page.append(self.message)
         page.append(hint)
-        # The grid page and the Settings pages share the window; the model says which shows.
-        self.settings_view = SettingsView(model.settings or SettingsModel(), self.refresh)
+        # The grid and the Settings pages share the window; the model says which shows.
         self.stack = Gtk.Stack()
         self.stack.add_named(page, "grid")
-        self.stack.add_named(self.settings_view, "settings")
+        self.settings_view = None
+        if model.settings is not None:
+            self.settings_view = SettingsView(model.settings, self.refresh)
+            self.stack.add_named(self.settings_view, "settings")
         self.overlay = Gtk.Overlay()  # the Add/Edit/Remove dialogs are laid over the grid
         self.overlay.set_child(self.stack)
         self.set_child(self.overlay)
@@ -157,10 +158,23 @@ class LauncherWindow(Gtk.ApplicationWindow):
         keys.connect("key-pressed", self._on_key)
         self.add_controller(keys)
 
-        # A slow save or Wi-Fi connect runs on a worker thread (background.py); redraw when it ends.
+        # A slow save or Wi-Fi connect runs on a worker thread; redraw when it ends.
         model.background.on_idle = self.refresh
         self.refresh()
         self.fullscreen()
+
+    def load_missing_icons(self):
+        """Fetch the icons the Tiles lack in the background and redraw the grid if any came."""
+        if self.icons is None:
+            return
+        tiles = [dict(tile) for tile in self.model.tiles]  # a copy, for the worker thread
+
+        def redraw(found):
+            if found:
+                self._fill_grid()
+                self.refresh()
+
+        self._icon_worker.start(lambda: self.icons.fill_missing(tiles), redraw)
 
     def _make_tile_cell(self, tile):
         return _make_cell(tile, self.icons.path_for(tile) if self.icons else None)
@@ -177,14 +191,8 @@ class LauncherWindow(Gtk.ApplicationWindow):
         for index in range(self.model.cell_count):
             is_add = index == self.model.add_index
             cell = _make_add_cell() if is_add else self._make_tile_cell(self.model.tiles[index])
-            click = Gtk.GestureClick()
-            click.set_button(1)  # the primary button or a tap; right-click is the menu below
-            click.connect("released", self._on_click, index)
-            cell.add_controller(click)
-            right_click = Gtk.GestureClick()
-            right_click.set_button(3)
-            right_click.connect("pressed", self._on_right_click, index)
-            cell.add_controller(right_click)
+            on_click(cell, self._on_click, index, button=1)  # right-click is the menu below
+            on_click(cell, self._on_right_click, index, button=3, signal="pressed")
             motion = Gtk.EventControllerMotion()
             motion.connect("motion", self._on_motion, index)  # "motion", not "enter": see README
             cell.add_controller(motion)
@@ -210,12 +218,10 @@ class LauncherWindow(Gtk.ApplicationWindow):
             self._fill_grid()
         self._sync_dialog()
         for index, cell in enumerate(self.cells):
-            if index == self.model.selected and not self.model.settings_focused:
-                cell.add_css_class("selected")
-                if self.model.dialog is None:  # a dialog keeps the focus for its own widgets
-                    cell.grab_focus()  # also scrolls the grid so the selected Tile is visible
-            else:
-                cell.remove_css_class("selected")
+            selected = index == self.model.selected and not self.model.settings_focused
+            mark(cell, selected)
+            if selected and self.model.dialog is None:  # else a dialog keeps the focus
+                cell.grab_focus()  # also scrolls the grid so the selected Tile is visible
         self.message.set_label(self.model.message)
         self.top_bar.refresh()
         if self.model.settings_open:
@@ -268,14 +274,11 @@ def main(argv=None):
     parser.add_argument("--config", default=str(DEFAULT_PATH), help="config file to read")
     parser.add_argument("--tiles", help=f"Tiles file (default: {TILES_FILE})")
     parser.add_argument("--icons-dir", help=f"stored Tile icons (default: {ICONS_DIR})")
-    parser.add_argument(
-        "--bundled-icons", help=f"the Presets' icons (default: {BUNDLED_ICONS_DIR}; data/icons)"
-    )
     args = parser.parse_args(argv)
 
     config = load_config(args.config)
-    icons = IconStore(args.icons_dir or ICONS_DIR, args.bundled_icons or BUNDLED_ICONS_DIR)
-    # Saving a Tile runs the Policy step: the root helper through `sudo -n` (apply.py).
+    icons = IconStore(args.icons_dir or ICONS_DIR)
+    # Saving a Tile also rebuilds the Policy: the root helper through `sudo -n` (apply.py).
     store = TilesStore(
         args.tiles or TILES_FILE,
         apply_policy=sudo_policy_step(runner.run),
@@ -304,11 +307,14 @@ def main(argv=None):
             settings=make_settings(browser, background=background),
             background=background,
         )
-        LauncherWindow(app, model, error, icons).present()
+        window = LauncherWindow(app, model, error, icons)
+        window.present()
+        # Tiles with no icon yet (the Presets on first run, or a site that was down) fetch it now.
+        if error == "":
+            window.load_missing_icons()
 
-    # Sway sees the Launcher by its app_id, which must be LAUNCHER_APP_ID. GTK refuses an
-    # application id without a dot, so set the program name (what GTK uses for the Wayland
-    # app_id) and leave the application id empty. NON_UNIQUE: no D-Bus registration is needed.
+    # Sway matches the Launcher by app_id. GTK refuses an application id without a dot, so set
+    # the program name (GTK's Wayland app_id) and leave the application id empty.
     GLib.set_prgname(LAUNCHER_APP_ID)
     app = Gtk.Application(application_id=None, flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.connect("activate", on_activate)

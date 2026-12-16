@@ -1,7 +1,9 @@
 # packaging
 
 Everything that turns the repository into the single TV Nook `.deb` for Ubuntu Server 26.04 LTS
-(architecture-independent, bare metal or an unprivileged Proxmox LXC).
+(architecture-independent: a mini PC, a virtual machine or an unprivileged Proxmox LXC). What only a
+container needs is in the separate `container/` folder (`container/README.md`); this folder is the
+part every machine uses.
 
 | File | What it is |
 | --- | --- |
@@ -9,7 +11,7 @@ Everything that turns the repository into the single TV Nook `.deb` for Ubuntu S
 | `conffiles` | The two conffiles: `/etc/tv-nook/tv-nook.conf` and `/etc/tv-nook/sway.conf`. dpkg keeps the owner's edits to them on upgrade. |
 | `tv-nook.service` | The systemd service: Sway as the `tv` user, `Restart=on-failure`, after seatd and logind. The same file on every machine; `tv-nook-install` adds a drop-in with what differs. |
 | `tv-nook-install` | The idempotent install script (installed as `/usr/lib/tv-nook/tv-nook-install`). All the real work. |
-| `tv-nook-setup-hardware` | The separate one-time hardware setup command (installed as `/usr/sbin/tv-nook-setup-hardware`). No package script runs it. See "The hardware setup command". |
+| `tv-nook-setup-hardware` | The separate one-time hardware (HDMI sound) setup command, the same on every machine (installed as `/usr/sbin/tv-nook-setup-hardware`). No package script runs it. See "The hardware setup command". The container-only counterpart is `container/tv-nook-setup-container`. |
 | `postinst`, `prerm`, `postrm` | The dpkg hooks. `postinst` only calls `tv-nook-install`; `prerm` stops the service; `postrm` cleans up on removal and purge. |
 | `build-deb.sh` | Builds the `.deb` from the repository with `dpkg-deb` (no debhelper). `packaging/build-deb.sh [--dev] [--version V] [--output DIR]` prints the path; the default folder is `dist/`. `--dev` appends `+dev<UTC time>` to the version: it sorts after the release it is based on and after the previous dev build, so apt always installs it (used by `install.sh`). |
 | `check-shell.sh` | Runs ShellCheck on every shell script git knows (first line is a bash or sh shebang, so files such as `postinst` count and Python files do not). `--list` only prints the files. CI and developers run the same command. |
@@ -23,11 +25,12 @@ Everything that turns the repository into the single TV Nook `.deb` for Ubuntu S
 | `launcher/scripts/tv-nook-policy-helper`, `tv-nook-respawn` | `/usr/lib/tv-nook/` (0755) |
 | `packaging/tv-nook-install` | `/usr/lib/tv-nook/tv-nook-install` (0755) |
 | `packaging/tv-nook-setup-hardware` | `/usr/sbin/tv-nook-setup-hardware` (0755) |
-| `data/proxmox/*.example` | `/usr/share/tv-nook/proxmox/` (the Proxmox host examples) |
+| `container/tv-nook-setup-container` | `/usr/sbin/tv-nook-setup-container` (0755; container only, nothing runs it) |
+| `container/proxmox/*.example` | `/usr/share/tv-nook/container/proxmox/` (the Proxmox host examples; container only) |
 | `packaging/tv-nook.service` | `/usr/lib/systemd/system/tv-nook.service` |
 | `config/tv-nook.conf`, `config/sway.conf` | `/etc/tv-nook/` (conffiles) |
 | `data/policy/policy-base.json` | `/usr/share/tv-nook/policy-base.json` (the static Policy, replaced on every upgrade) |
-| `data/wallpaper/wallpaper.png`, `data/icons/*.png` | `/usr/share/tv-nook/wallpaper.png`, `/usr/share/tv-nook/icons/` |
+| `data/wallpaper/wallpaper.png` | `/usr/share/tv-nook/wallpaper.png` |
 | `data/sudoers/tv-nook`, `data/polkit/50-tv-nook.rules` | `/usr/share/tv-nook/sudoers`, `/usr/share/tv-nook/polkit.rules`: templates for the user `tv` |
 | `LICENSE` | `/usr/share/doc/tv-nook/copyright` |
 
@@ -68,8 +71,10 @@ Every step first checks whether it is already done, so a second run changes noth
    why, and the previous Policy is untouched. Fix the Tiles file and run
    `sudo dpkg --configure -a` (or `tv-nook-install`).
 
-Only generic, reversible steps are here. The `/run/udev` mount, the HDMI sound output and unmute, and
-the Proxmox host side belong to the separate hardware setup command (next section).
+Only generic, reversible steps are here. The HDMI sound output and unmute belong to the separate
+hardware setup command (next section). The `/run/udev` mount and the Proxmox host side belong to the
+container-only command in `container/` (`container/README.md`). The few places in this script that
+behave differently in a container are marked `CONTAINER ONLY` and listed there.
 
 The script reads its paths relative to `${DPKG_ROOT:-}` (Debian's own convention) so tests can
 install into a scratch folder. The commands that act on the running machine are not redirected; the
@@ -80,55 +85,46 @@ fixed on purpose (ADR-0003). With `DPKG_ROOT` empty it is ignored.
 ## The hardware setup command
 
 `tv-nook-setup-hardware` is the one-time, machine-specific part that is kept out of the package on
-purpose: `postinst` never calls it, so an upgrade cannot touch `fstab` or the audio hardware. The
-owner runs it (`sudo tv-nook-setup-hardware`); the Proxmox host side it cannot do is in
-`data/proxmox/README.md`, with the step-by-step order.
+purpose: `postinst` never calls it, so an upgrade cannot touch the audio hardware. The owner runs it
+(`sudo tv-nook-setup-hardware`). It is the same on a mini PC, a virtual machine and a container; in a
+container the `/run/udev` mount and the Proxmox host side are a separate command, described in
+`container/README.md`.
 
 | Command | Does |
 | --- | --- |
 | `sudo tv-nook-setup-hardware` | Applies, as below. Safe to repeat. |
 | `sudo tv-nook-setup-hardware --undo` | Takes the changes back. Also safe to repeat. |
-| `tv-nook-setup-hardware --proxmox` | Prints the host's container lines and udev rule with the **detected** group ids (`getent group`), card, device and remote ids filled in. Changes nothing, needs no root. |
 | `--card N`, `--device N` | Override `TV_HDMI_CARD` / `TV_HDMI_DEVICE` from `tv-nook.conf` (options beat the file, the file beats the built-in `0` and `3`). |
-| `--volume PERCENT`, `--udev-source DIR` | The level for Master/PCM (default 100), and where the host shares `/run/udev` (default `/mnt/host-udev`). |
-| `--host-id-offset N` | With `--proxmox`: the host id that is the container's id 0 (default 100000, Proxmox's default mapping), for a custom idmap. |
+| `--volume PERCENT` | The level for Master/PCM (default 100). |
 
-Applying does three things:
+Applying does two things:
 
-1. **`/run/udev` mount (containers only).** A marked block in `/etc/fstab` bind-mounts the folder the
-   Proxmox host shares (read-only, `nofail`) onto `/run/udev`, and it is mounted now. Only that block is
-   ever added or removed, and a half-written block is refused, never guessed at. On bare metal
-   `/run/udev` is the real one and nothing is mounted. If the host share is not there yet it warns,
-   still writes the block, and the next run mounts it.
-2. **HDMI sound output.** `~/.config/pipewire/pipewire.conf.d/50-tv-nook-hdmi.conf` of the `tv` user
-   defines one output on ALSA `hw:CARD,DEVICE`, so sound does not depend on the container finding the
+1. **HDMI sound output.** `~/.config/pipewire/pipewire.conf.d/50-tv-nook-hdmi.conf` of the `tv` user
+   defines one output on ALSA `hw:CARD,DEVICE`, so sound does not depend on the machine (or container) finding the
    card through udev. The file is rewritten when the card or device changes.
-3. **Unmute and store.** `amixer` unmutes the card's `IEC958`, `Master` and `PCM` controls (and sets
+2. **Unmute and store.** `amixer` unmutes the card's `IEC958`, `Master` and `PCM` controls (and sets
    the level on the last two), then `alsactl store` keeps it across reboots. The first time, the old
    `asound.state` is copied to `/var/lib/tv-nook/hardware-setup/` so `--undo` can put it back.
 
-Every step compares with what is there already, so the second run changes no file, mounts nothing
-twice and removes nothing. Bad options, a missing `tv` user or a damaged fstab block are refused
-before anything changes. Problems that only the hardware can cause (no host share yet, a sound card
-that cannot be read, the user missing from the audio/video/render/input groups) are warnings: the
+Every step compares with what is there already, so the second run changes no file and removes
+nothing. Bad options or a missing `tv` user are refused before anything changes. Problems that only
+the hardware can cause (a sound card that cannot be read, the user missing from the
+audio/video/render/input groups) are warnings: the
 command finishes and says what is left. It never downloads anything and never touches the user, the
 Tiles or the package files.
 
 `DPKG_ROOT` works as in `tv-nook-install`, so `launcher/tests/test_setup_hardware.py` runs the real
-script in a scratch folder with stand-ins for `mount`, `amixer`, `alsactl`, `getent` and friends,
-and checks the files it leaves and the commands it issues (apply, rerun, undo, overrides, bare
-metal, warnings, bad input, detected group ids). `launcher/tests/test_hardware_files.py` checks the
-promises visible in the files.
+script in a scratch folder with stand-ins for `amixer`, `alsactl`, `getent` and friends, and checks
+the files it leaves and the commands it issues (apply, rerun, undo, overrides, warnings, bad input,
+and that it never touches fstab). `launcher/tests/test_hardware_files.py` checks the promises
+visible in the files, including that this script holds no container code.
 
-### Open questions (one TODO, one place each)
+### Open question (one TODO, one place)
 
-* **udev mount in lxc**, the TODO in `tv-nook-setup-hardware` only: is the fstab bind mount of the host's
-  share the right way to get `/run/udev` in the container, or does systemd's own tmpfs on `/run`
-  get in the way.
 * **hdmi unmute controls**, the TODO in `tv-nook-setup-hardware` only: which ALSA controls actually
   unmute HDMI on the target GPU.
-* **remote input access**, the TODO in `data/proxmox/99-tv-nook-remote.rules.example` only: is the numeric
-  group in the udev rule enough for the `tv` user to read the remote.
+
+The container questions (udev mount in lxc, remote input access) are listed in `container/README.md`.
 
 ## Install, upgrade, remove, purge
 
@@ -203,8 +199,8 @@ change the machine (`useradd`, `chown`, `loginctl`, `systemctl`, `systemd-detect
   no TTY lines; a bare-metal machine loses a leftover seatd drop-in; an unclear detection counts as a
   container; another `TV_USER` changes the sudoers and polkit rules; bad config values and an invalid
   sudoers rule are refused; a failing Policy helper leaves the package half-configured;
-* the hardware setup command and the Proxmox examples are shipped, and installing runs none of it
-  (no `mount`, `amixer`, `alsactl`, no `fstab`);
+* the hardware setup command, the container setup command and the Proxmox examples are shipped, and
+  installing runs none of it (no `mount`, `amixer`, `alsactl`, no `fstab`);
 * removal and purge as described above, keeping the user, Profiles and Tiles.
 
 If `python3-tldextract` is installed, the Policy helper stand-in runs the real Policy builder on the

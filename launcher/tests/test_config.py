@@ -103,14 +103,18 @@ def test_the_shipped_file_reads_the_same_in_a_shell():
 
 
 def test_the_shell_scripts_check_every_setting_with_the_same_pattern_as_config_py():
-    # tv-nook-install and tv-nook-setup-hardware re-check the values they use in bash; this
-    # keeps those patterns and the ones in config.py from drifting apart.
-    packaging = SHIPPED.parent.parent / "packaging"
+    # tv-nook-install, tv-nook-setup-hardware and tv-nook-setup-container re-check the values they
+    # use in bash; this keeps those patterns and the ones in config.py from drifting apart.
+    root = SHIPPED.parent.parent
     check = re.compile(r'\[\[ "\$\{(TV_[A-Z_]+)\}" =~ \^(.*)\$ \]\]')
     seen = 0
 
-    for script in ("tv-nook-install", "tv-nook-setup-hardware"):
-        text = (packaging / script).read_text(encoding="utf-8")
+    for script in (
+        "packaging/tv-nook-install",
+        "packaging/tv-nook-setup-hardware",
+        "container/tv-nook-setup-container",
+    ):
+        text = (root / script).read_text(encoding="utf-8")
         for key, pattern in check.findall(text):
             seen += 1
             assert pattern == _SETTINGS[key][1].pattern, (script, key)

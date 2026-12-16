@@ -1,16 +1,13 @@
-"""Sway: lists, closes and watches windows through Sway's IPC (`swaymsg`).
+"""Lists, closes and watches windows through Sway's IPC (`swaymsg`), and enforces the one-App rule.
 
-Every command goes through the injected `run` function (runner.run in production,
-a FakeRunner in tests), always as a list of arguments, never through a shell.
+`python3 -m tvnook.sway` is the watcher the Sway config starts: it closes any window that is not
+the Launcher, the debug terminal or the single App of a Tile.
 
-OPEN QUESTION (the only one for this module; it needs the real hardware)
------------------------------------------------------------------------
-TODO(window identifier): what exactly is the Sway `app_id` of a Brave App opened with
-     a custom --user-data-dir and --profile-directory? Brave names app-mode windows
-     `brave-<host>__<path>-<profile directory>`, but this is unverified. So windows
-     are matched on the general prefix BRAVE_PREFIX plus the Tile's hostname, never
-     on a fixed suffix. If the real format differs, change is_app_window() below and
-     nothing else. (Check with: swaymsg -t get_tree | grep app_id)
+Open question (needs the real hardware; lives here only):
+TODO(window identifier): what is the Sway `app_id` of a Brave App with a custom --user-data-dir and
+     --profile-directory? Assumed `brave-<host>__<path>-<profile>`, so windows are matched on
+     BRAVE_PREFIX plus the Tile's hostname only. If it differs, change is_app_window() and nothing
+     else (check with `swaymsg -t get_tree | grep app_id`).
 """
 
 import argparse
@@ -25,14 +22,9 @@ from tvnook.paths import TILES_FILE
 from tvnook.tiles import TilesError, TilesStore
 from tvnook.widevine import WIDEVINE_SETTINGS_URL
 
-# The Launcher's Sway app_id. The Launcher (GTK4) must set the same application id.
-LAUNCHER_APP_ID = "tv-nook-launcher"
-# The debug terminal's app_id. The Sway config starts it with `foot --app-id <this>`, and
-# the one-App rule leaves it alone so the owner can fix the machine from the sofa. Home
-# still closes it, like any window that is not the Launcher.
-DEBUG_TERMINAL_APP_ID = "tv-nook-debug"
-# What every Brave window's app_id starts with (see the TODO above).
-BRAVE_PREFIX = "brave-"
+LAUNCHER_APP_ID = "tv-nook-launcher"  # the Launcher window must use this same id
+DEBUG_TERMINAL_APP_ID = "tv-nook-debug"  # the debug terminal: the one-App rule leaves it alone
+BRAVE_PREFIX = "brave-"  # what every Brave window's app_id starts with (see the TODO above)
 
 KEPT_APP_IDS = (LAUNCHER_APP_ID, DEBUG_TERMINAL_APP_ID)
 
@@ -68,12 +60,8 @@ class Sway:
         return list(_walk(root))
 
     def close(self, window):
-        """Ask one window to close (Sway's `kill`: a polite close request, not SIGKILL).
-
-        Refuses the Launcher here, in the one place every close goes through, so no
-        caller can close it by mistake.
-        """
-        if window.app_id == LAUNCHER_APP_ID:
+        """Ask one window to close (Sway's `kill` is a polite request, not SIGKILL)."""
+        if window.app_id == LAUNCHER_APP_ID:  # the one place every close goes through
             raise SwayError("Refusing to close the Launcher.")
         result = self._run(["swaymsg", f"[con_id={int(window.id)}]", "kill"], timeout=10)
         if result.returncode != 0:
@@ -82,27 +70,21 @@ class Sway:
     def enforce_one_app(self, tiles):
         """Close every window that is neither the Launcher nor the App of a current Tile.
 
-        If several windows qualify as Apps, the oldest (lowest id) stays: at most one
-        App exists at a time. Returns the windows that were closed.
+        If several qualify as Apps the oldest stays. Returns the windows that were closed.
         """
         windows = self.windows()
         # The Browser setup window (brave://settings/..., see widevine.py) counts as an App too.
         hosts = {hostname_of(tile["url"]) for tile in tiles} | {hostname_of(WIDEVINE_SETTINGS_URL)}
         hosts -= {""}
         apps = [w for w in windows if is_app_window(w, hosts)]
-        keep = min(apps, key=lambda w: w.id) if apps else None
+        keep = min(apps, key=lambda w: w.id) if apps else None  # oldest App wins
         extras = [w for w in windows if w.app_id not in KEPT_APP_IDS and w != keep]
         for window in extras:
             self.close(window)
         return extras
 
     def wait_for_window_event(self, timeout):
-        """Wait for the next window event (new, closed, focus, title...).
-
-        `swaymsg -t subscribe` without `-m` prints the first event and exits, so the
-        runner's timeout is all the control needed. True if an event came, False if
-        the timeout passed first.
-        """
+        """Wait for the next window event. True if one came, False if the timeout passed first."""
         result = self._run(SUBSCRIBE, timeout=timeout)
         if result.returncode == 0:
             return True
@@ -111,12 +93,10 @@ class Sway:
         raise SwayError(f"Could not watch Sway for new windows: {result.stderr.strip()}")
 
     def watch(self, load_tiles, *, timeout=5.0, stop=lambda: False):
-        """Enforce the one-App rule now, then again after every window event.
+        """Enforce the one-App rule now, then after every window event, until `stop()` is true.
 
-        `load_tiles` is called each time so a Tile added or removed meanwhile counts.
-        The timeout is a safety net: even if an event slipped between two
-        subscriptions, the windows are checked again within `timeout` seconds.
-        Runs until `stop()` is true (never, in production; the service restarts it).
+        `load_tiles` is called each time so Tiles added or removed meanwhile count; the timeout
+        re-checks even if an event slipped between two subscriptions.
         """
         while True:
             self.enforce_one_app(load_tiles())
@@ -128,15 +108,13 @@ class Sway:
 def is_app_window(window, tile_hosts):
     """True if `window` looks like the App of a Tile whose URL host is in `tile_hosts`.
 
-    This is the one place that knows the window identifier format (see the TODO at
-    the top of the file): the BRAVE_PREFIX, then the Tile's hostname, then anything.
+    The one place that knows the window identifier format (see the TODO at the top).
     """
     app_id = window.app_id.lower()
     if not app_id.startswith(BRAVE_PREFIX):
         return False
     rest = app_id[len(BRAVE_PREFIX) :]
-    # The host must end where the next part starts, so "example.net" does not match
-    # a window for "example.net.evil.com" or "ads.example.net".
+    # The host must end exactly: "example.net" must not match "example.net.evil.com".
     return any(re.match(re.escape(host) + r"(?![a-z0-9.-])", rest) for host in tile_hosts)
 
 
@@ -146,6 +124,7 @@ def _walk(node):
     for child in children:
         yield from _walk(child)
     if not children and node.get("type") in ("con", "floating_con"):
+        # Wayland windows have an app_id; XWayland windows only have an X11 class.
         app_id = node.get("app_id") or (node.get("window_properties") or {}).get("class") or ""
         yield Window(
             id=node["id"],
@@ -161,13 +140,8 @@ def hostname_of(url):
 
 
 def main(argv=None, *, run=runner.run, tiles_file=TILES_FILE, stop=lambda: False):
-    """Entry point of the one-App watcher: `python3 -m tvnook.sway`.
-
-    The Sway config starts it through the respawn loop. It runs until Sway goes away.
-    Returns an exit code (never, in production, unless something is wrong): 1 with a
-    message on stderr if Sway or the Tiles file cannot be read. An unreadable Tiles
-    file ends the watcher rather than counting as "no Tiles", which would close every App.
-    """
+    """Entry point of the one-App watcher. Returns 1 with a message if Sway or the Tiles file can't
+    be read; an unreadable Tiles file ends the watcher instead of counting as "no Tiles"."""
     parser = argparse.ArgumentParser(
         description="Close every window that is not the Launcher or the one App of a Tile."
     )

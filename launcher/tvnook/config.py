@@ -1,9 +1,7 @@
-"""Reads the one TV Nook configuration file (`/etc/tv-nook/tv-nook.conf`).
+"""Reads the TV Nook configuration file (`/etc/tv-nook/tv-nook.conf`).
 
-The file is plain `KEY=value` lines, which is also valid shell, so shell scripts
-and the systemd service can simply `source` it while Python parses it here. To
-keep the two readers in agreement, a value may not contain `$`, a backtick or a
-quote inside it (a shell would act on those, this parser would not).
+It is plain `KEY=value` lines, valid shell, so scripts `source` it while Python parses it here. A
+value may not contain `$`, a backtick or a quote, so both readers always agree.
 """
 
 import re
@@ -28,8 +26,7 @@ class Config:
     brave_extra_flags: list = field(default_factory=list)
 
 
-# key -> (Config field, pattern the value must match). Everything is checked
-# because the same values end up in unit files, udev rules and command lines.
+# key -> (Config field, pattern the value must match): the values end up in unit files and commands.
 _SETTINGS = {
     "TV_USER": ("user", re.compile(r"[a-z_][a-z0-9_-]{0,31}")),
     "TV_TTY": ("tty", re.compile(r"(tty[0-9]{1,2})?")),
@@ -48,19 +45,19 @@ _FORBIDDEN = re.compile(r"""[$`"'\\]""")
 def load_config(path=DEFAULT_PATH):
     """Read the file at `path`. A missing file gives the defaults."""
     path = Path(path)
-    if not path.exists():
+    if not path.exists():  # no file: the defaults
         return Config()
     values = {}
     for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         line = raw.strip()
-        if not line or line.startswith("#"):
+        if not line or line.startswith("#"):  # blank lines and comments
             continue
         match = _LINE.match(line)
         if not match:
             raise ConfigError(f"{path}: line {number} is not KEY=value")
         key = match.group(1)
         value = next(group for group in match.groups()[1:] if group is not None)
-        if _FORBIDDEN.search(value):
+        if _FORBIDDEN.search(value):  # a shell would act on these, this parser would not
             raise ConfigError(
                 f"{path}: line {number}: $, backticks, quotes and backslashes "
                 "are not allowed inside a value"

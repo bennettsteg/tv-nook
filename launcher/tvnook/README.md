@@ -26,7 +26,7 @@ The one exception is `launcher.py`, the thin GTK window, which needs GTK 4 only 
 | `remote.py` | The remote setup (`python3 -m tvnook.remote`): turns the vendor and product ids from the config file (hex) into Sway's decimal input identifier and enables the remote's inputs. |
 | `home.py` | The Home command (`python3 -m tvnook.home`): closes every non-Launcher window, waits, then force-kills Brave. |
 | `close.py` | The Close command (`python3 -m tvnook.close`): closes the focused window gracefully, never the Launcher. |
-| `icons.py` | Tile icons: `http_fetch` (the one place that touches the network: timeout, size cap, same host only), `IconStore` (finds the largest icon on the Tile's own site, falls back to `/favicon.ico`, stores one file per Tile id, knows the Presets' bundled icons). See "Icons" below. |
+| `icons.py` | Tile icons: `http_fetch` (the one place that touches the network: timeout, size cap, same host only), `IconStore` (finds the largest icon on the Tile's own site, falls back to `/favicon.ico`, stores one file per Tile id, finds the icons Tiles still lack). See "Icons" below. |
 | `launcher_model.py` | The Launcher's logic with no GTK: which Tile is selected, what Enter and a click launch, how a Tile without an icon looks, how many columns fit, the hint text, loading the Tiles (Presets on first run). Fully tested. |
 | `background.py` | `Background`: runs one slow job (saving a Tile with its icon, a Wi-Fi connect) on a worker thread and hands the result back on the GTK main loop (`GLib.idle_add`). Without a main loop it runs the job at once, which is what every test uses. |
 | `tile_editor.py` | Add Tile, Edit and Remove without GTK: the dialogs' state (`TileForm`, `ChoiceDialog`), what each key does in them, and saving through the `TilesStore` transactions. Fully tested. |
@@ -382,7 +382,7 @@ and the one-App rule would treat the Launcher as an extra window and close it. G
 name as an application id (it needs a dot), so the window sets it as the program name instead
 (`GLib.set_prgname`) and the application has no id; this is checked in the manual checklist.
 Start it in the Sway session with `python3 -m tvnook.launcher`; `--config`, `--tiles`,
-`--icons-dir` and `--bundled-icons` point it at other files for trying it out. `config/sway.conf`
+`--icons-dir` point it at other files for trying it out. `config/sway.conf`
 does this through the respawn loop.
 The window background is a see-through dark (`rgba(16, 21, 27, 0.6)`) so Sway's wallpaper shows
 behind the Tiles; the text stays readable on it. Each cell asks `IconStore.path_for(tile)` for the
@@ -435,7 +435,8 @@ browser_data_dir=default_data_dir(config))` (the wiring the Policy ticket left o
 
 ## Icons (`icons.py`)
 
-A Tile gets its icon from its own website. `IconStore(icons_dir, bundled_dir)` does it:
+A Tile gets its icon from its own website, Presets included: nothing is shipped with TV Nook.
+`IconStore(icons_dir)` does it:
 
 * **Fetch** (`http_fetch`, the one function that touches the network; it uses only the standard
   library's `urllib`, so there is no new dependency). It refuses any URL that is not on the Tile's
@@ -462,10 +463,13 @@ A Tile gets its icon from its own website. `IconStore(icons_dir, bundled_dir)` d
   `tv-nook-install` creates it). Storing a new icon removes the other extension, so there is never
   more than one. A rename keeps the icon because the id does not change. If a refresh finds nothing,
   the old icon is deleted: it belonged to the old address.
-* **Presets** use the PNGs in `data/icons/` (installed to `paths.BUNDLED_ICONS_DIR`,
-  `/usr/share/tv-nook/icons`) and are never fetched. `path_for(tile)` returns a stored icon first,
-  then the bundled one, but only while the Tile is still a Preset with its Preset address, so a
-  Tile edited to point at another site does not keep the old brand's icon.
+* **Missing icons**: `fill_missing(tiles)` runs `refresh` for every Tile whose `path_for` is None
+  and returns how many icons it found. The Launcher calls it once at start-up on its own worker
+  thread (`LauncherWindow.load_missing_icons`, a `Background` separate from the model's, so keys
+  still work meanwhile) and redraws the grid if anything came. This is how the Presets get their
+  icons after first run (which itself fetches nothing), and how a Tile whose site was down when it
+  was saved gets another try at the next start. Each Tile without an icon costs up to 10 seconds
+  of that background search at every start while its site stays unreachable.
 
 **Hooked into the Tiles store**: `TilesStore(path, ..., icons=IconStore(...))`. After a successful
 `add()`, the new Tile's icon is fetched; after `edit()`, it is fetched again if the URL changed (or
@@ -475,5 +479,6 @@ problem can never stop a Tile being saved (and a Tile whose Policy step failed f
 It blocks for at most about 10 seconds, so the Launcher saves on a background worker (see
 `background.py` below): the message line says "Saving the Tile...", input is ignored until it ends.
 
-**Not done here**: Tiles saved before this ticket, or by hand, get their icon the next time they
-are edited (there is no background refresh at start-up).
+**Not done here**: an icon that exists is never refreshed (a site's new logo is not picked up
+until the Tile's URL is edited), and removing a Tile while the start-up search is still running
+can leave that Tile's icon file behind.

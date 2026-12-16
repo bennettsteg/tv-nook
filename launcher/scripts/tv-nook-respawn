@@ -1,23 +1,16 @@
 #!/bin/bash
-# tv-nook-respawn: run a command and start it again whenever it ends.
-#
-#   tv-nook-respawn python3 -m tvnook.launcher
-#
-# The Sway config starts the Launcher (and the one-App watcher) through this, so a crash
-# never leaves a black screen. The command is never expected to end, so ending for any
-# reason, a crash or a clean exit, means "start it again".
-#
-# TV_NOOK_RESPAWN_DELAY is the pause in seconds before the restart (default 1). Without
-# a pause, a program that fails at once would be started hundreds of times a second.
+# tv-nook-respawn: runs a command and starts it again whenever it ends, however it ended.
+# Sway starts the Launcher and the one-App watcher through it, so a crash never leaves a black
+# screen. TV_NOOK_RESPAWN_DELAY (default 1) is the pause in seconds before each restart.
 
 set -u
 
-if [ "$#" -eq 0 ]; then
+if [ "$#" -eq 0 ]; then  # nothing to run
     echo "usage: tv-nook-respawn COMMAND [ARGUMENT...]" >&2
     exit 2
 fi
 
 while true; do
-    "$@" || true
-    sleep "${TV_NOOK_RESPAWN_DELAY:-1}"
+    "$@" || true  # a crash or a clean exit both mean "start again"
+    sleep "${TV_NOOK_RESPAWN_DELAY:-1}"  # stops a program that fails at once from spinning
 done

@@ -1,22 +1,17 @@
-"""Power: reboot and poweroff behind the Settings Power page, through `systemctl`.
+"""Reboot and power off for the Settings Power page, through `systemctl`.
 
-The `tv` user is not root. `systemctl reboot` and `systemctl poweroff` ask systemd-logind
-over D-Bus, and a narrow polkit rule (data/polkit/50-tv-nook.rules) answers "yes" to
-exactly those two requests and nothing else, so the Launcher needs no other rights and no
-sudo. Every command goes through the injected `run` function (runner.run in production,
-a FakeRunner in tests), always as a list of arguments, never through a shell.
-
-The "Are you sure?" step is the Settings page's job (settings_model.py), not this class's.
+The `tv` user is not root: a narrow polkit rule (data/polkit/50-tv-nook.rules) lets it do exactly
+these two things. The "Are you sure?" step belongs to the Settings page, not to this class.
 """
 
 from tvnook import runner
-from tvnook.runner import describe_failure
+from tvnook.runner import ActionError, run_checked
 
 REBOOT = ["systemctl", "reboot"]
 POWEROFF = ["systemctl", "poweroff"]
 
 
-class PowerError(RuntimeError):
+class PowerError(ActionError):
     """The machine could not be rebooted or powered off. The message is for the viewer."""
 
 
@@ -31,6 +26,4 @@ class Power:
         self._systemctl("Cannot power off", POWEROFF)
 
     def _systemctl(self, what, command):
-        result = self._run(command, timeout=15)
-        if result.returncode != 0:
-            raise PowerError(describe_failure(what, result))
+        run_checked(self._run, command, PowerError, what, timeout=15)
