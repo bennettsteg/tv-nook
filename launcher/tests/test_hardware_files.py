@@ -2,8 +2,8 @@
 
 The behaviour of the setup command itself is in `test_setup_hardware.py`. These check the
 promises that can be seen in the files: the package ships the command but never runs it, the
-command downloads nothing, the open sound question is written once, the README shows Brave's
-repository and the install, and the full-machine setup holds no container code. The container
+command downloads nothing, the open sound question is written once, the root README shows the
+install, and the full-machine setup holds no container code. The container
 side (Proxmox examples, the container command) is in `test_container_files.py`.
 """
 
@@ -62,7 +62,7 @@ def test_the_command_does_not_hardcode_group_ids_or_download_anything():
 
 
 def test_the_full_machine_setup_holds_no_container_or_proxmox_code():
-    # The container side lives in container/ (see container/README.md): none of it is here.
+    # The container side lives in container/ (see tv-nook-setup-container): none of it is here.
     body = code(SCRIPT)
 
     for word in ("fstab", "proxmox", "/run/udev", "lxc", "systemd-detect-virt", "mount"):
@@ -78,10 +78,23 @@ def test_the_root_readme_shows_the_one_line_install_and_the_hardware_steps():
 
     assert "install.sh | bash -s -- --release" in readme
     assert "tv-nook-setup-hardware" in readme
-    assert "container/README.md" in readme
+    assert "container/" in readme
 
 
-def test_the_folder_readmes_and_the_checklist_are_in_place():
+def test_the_hardware_checklist_is_in_place_and_the_command_explains_itself():
     assert (REPO / "docs" / "checklist-hardware-setup.md").is_file()
-    assert "checklist-hardware-setup.md" in text(REPO / "docs" / "README.md")
-    assert "tv-nook-setup-hardware" in text(REPO / "packaging" / "README.md")
+    assert "tv-nook-setup-hardware" in text(REPO / "README.md")
+    # What used to be a folder README is now the command's own header comment.
+    assert "--undo" in text(SCRIPT).split("set -")[0]
+
+
+def test_the_root_readme_is_the_only_readme():
+    # One README at the root; what each folder or file does is in its own header comment.
+    # (Hidden folders such as .pytest_cache and .ruff_cache hold tool-made files, not ours.)
+    found = []
+    for path in all_text_files():
+        parts = path.relative_to(REPO).parts
+        if path.name.lower().startswith("readme") and not any(p.startswith(".") for p in parts):
+            found.append(path.relative_to(REPO).as_posix())
+
+    assert found == ["README.md"]

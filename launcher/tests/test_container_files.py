@@ -79,11 +79,11 @@ def test_nothing_container_only_is_left_outside_the_container_folder():
     assert not list((REPO / "packaging").glob("*container*"))
 
 
-def test_the_container_folder_readme_and_the_checklist_are_in_place():
-    readme = text(REPO / "container" / "README.md")
+def test_the_container_command_explains_itself_and_the_checklist_is_in_place():
+    header = text(SCRIPT).split("set -")[0]
 
     assert (REPO / "container" / "checklist-container.md").is_file()
-    assert (EXAMPLES / "README.md").is_file()
-    assert "tv-nook-setup-container" in readme and "CONTAINER ONLY" in readme
+    assert not list((REPO / "container").rglob("README*"))
+    assert "container/proxmox/" in header and "--proxmox" in header
     assert "container/" in text(REPO / "README.md")
-    assert "checklist-container.md" in readme
+    assert "CONTAINER ONLY" in text(REPO / "packaging" / "tv-nook-install")

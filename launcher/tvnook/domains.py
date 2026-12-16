@@ -1,8 +1,11 @@
 """Turns a URL into its Allowlist entry: what the browser may visit for that Tile.
 
-A public hostname becomes its Registrable domain (www.bbc.co.uk -> bbc.co.uk); an IPv4 address or
-a local name becomes the exact "host:port"; anything else raises DomainError. Pure logic, so it
-runs on Windows too.
+A public hostname becomes its Registrable domain (www.bbc.co.uk -> bbc.co.uk, but foo.github.io
+stays itself). An IPv4 address or local name (single label, `.lan`, `.local`) becomes the exact
+"host:port", with port 80 or 443 when the URL has none. Bare IPv6, `file:`, credentials, non-http(s)
+schemes and bare public suffixes such as `co.uk` raise DomainError. The Public Suffix List comes
+from `tldextract` (packaged for Debian, works offline) with downloads and the disk cache switched
+off; pure logic, so it runs on Windows too.
 """
 
 import ipaddress

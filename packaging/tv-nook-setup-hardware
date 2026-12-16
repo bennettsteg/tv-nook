@@ -8,6 +8,11 @@
 #
 # DPKG_ROOT (empty outside tests) prefixes every file path so tests can run it in a scratch folder.
 #
+# It is kept out of the package on purpose, so an upgrade never touches the audio hardware. Options
+# beat tv-nook.conf (TV_HDMI_CARD, TV_HDMI_DEVICE), which beats the defaults 0 and 3. Each step
+# compares with what is there, so a second run changes nothing; hardware problems are warnings and
+# bad options are refused before anything changes.
+#
 # TODO(hdmi unmute controls): which ALSA controls unmute HDMI on the target GPU? This unmutes every
 #   IEC958, Master and PCM control the card lists. If sound stays silent, run
 #   `amixer -c CARD scontrols` and narrow or extend CONTROLS_PATTERN below.
@@ -107,7 +112,7 @@ done
 
 conf="${root}/etc/tv-nook/tv-nook.conf"
 if [ -f "${conf}" ]; then
-    # Plain KEY="value" lines, valid shell on purpose (see config/README.md).
+    # Plain KEY="value" lines, valid shell on purpose (see config/tv-nook.conf).
     # shellcheck source=/dev/null
     . "${conf}"
 fi

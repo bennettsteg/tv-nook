@@ -1,7 +1,8 @@
 """The fixed file locations on the installed system.
 
 Plain strings, not read from config or environment: the root Policy helper must not let its
-caller choose where it reads or writes (ADR-0003).
+caller choose where it reads or writes (ADR-0003). The Tiles file and icons live in /var/lib, not
+the `tv` home, so their place never depends on the configured user.
 """
 
 # The user's Tiles: owned by `tv` so the Launcher can edit it; the root helper never trusts it.

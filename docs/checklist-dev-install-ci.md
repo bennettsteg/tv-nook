@@ -48,7 +48,7 @@ run of it.
     privileged command with sudo's message, having changed no apt source. Run as root it works
     without sudo, but `dist/` is then root-owned, so run it as your own user.
 12. `grep -rn "brave-browser-apt-release" . --exclude-dir=.git` finds the address only in
-    `install.sh`, the root `README.md`, `launcher/tests/` and `.github`/`docs` text. Never in
+    `install.sh`, `launcher/tests/` and `.github`/`docs` text. Never in
     `packaging/`, `launcher/scripts/` or `.github/workflows/`.
 
 ## CI

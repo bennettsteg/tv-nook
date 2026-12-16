@@ -5,7 +5,15 @@
 #
 # The version defaults to pyproject.toml's and the output to dist/; --dev appends +dev<UTC time>.
 # Needs dpkg-deb; it only copies files and downloads nothing. SOURCE_DATE_EPOCH makes builds
-# repeatable. Where each file ends up is listed in packaging/README.md.
+# repeatable. There is no debhelper: one `dpkg-deb --build` over a staged folder.
+#
+# Where files end up:
+#   launcher/tvnook                 /usr/lib/python3/dist-packages/tvnook (root-owned, not compiled)
+#   launcher/scripts, tv-nook-install   /usr/lib/tv-nook
+#   the two setup commands          /usr/sbin
+#   config/                         /etc/tv-nook (conffiles, listed in packaging/conffiles)
+#   data/, container/proxmox        /usr/share/tv-nook
+# /var/lib/tv-nook (Tiles, icons) is created by tv-nook-install and never packaged.
 
 set -euo pipefail
 

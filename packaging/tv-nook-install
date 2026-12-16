@@ -6,6 +6,11 @@
 # changes nothing; it never touches the Tiles, the user's home or an existing user.
 # The sound and container setup are separate commands. DPKG_ROOT (empty outside tests) prefixes
 # every file path so tests can install into a scratch folder.
+#
+# The Policy runs last so a bad Tiles file cannot stop the other steps: if the helper fails this
+# script exits non-zero and dpkg leaves the package half-configured, with the previous Policy intact.
+# The config is `source`d as root and every value is checked against launcher/tvnook/config.py. The
+# service is enabled but not started, because it would take over the screen.
 
 set -euo pipefail
 
@@ -73,7 +78,7 @@ systemd_running() {
 
 conf="${root}/etc/tv-nook/tv-nook.conf"
 if [ -f "${conf}" ]; then
-    # The file is plain KEY="value" lines (see config/README.md), valid shell on purpose.
+    # The file is plain KEY="value" lines (see config/tv-nook.conf), valid shell on purpose.
     # shellcheck source=/dev/null
     . "${conf}"
 fi
@@ -86,7 +91,7 @@ fi
 
 # Only a clean "none" (exit 1) from `systemd-detect-virt --container` means a full machine; any
 # other answer counts as a container (same rule as container.py). Container-specific lines below
-# are marked "CONTAINER ONLY" and listed in container/README.md.
+# are marked "CONTAINER ONLY" (see container/tv-nook-setup-container).
 virt_status=0
 systemd-detect-virt --container >/dev/null 2>&1 || virt_status=$?
 if [ "${virt_status}" -eq 1 ]; then

@@ -2,16 +2,17 @@ TV Nook is a self-hosted, browser-only alternative to smart-TV platforms like Go
 
 ## Layout
 
-Every folder has a README that explains each file in it.
+This is the only README. What a file does, and why, is written at the top of the file itself (its
+header comment or module docstring), so it cannot drift from the code.
 
 | Item | What it is |
 | --- | --- |
-| `launcher/` | The Python code (`launcher/tvnook`), its tests (`launcher/tests`) and the installed entry-point scripts (`launcher/scripts`). |
-| `config/` | Settings installed for the owner to edit (`tv-nook.conf` and the Sway session `sway.conf`, both conffiles). |
-| `data/` | Static data files the package installs: the base Policy, the sudoers and polkit rules and the wallpaper. |
-| `container/` | Everything that only a container (an unprivileged Proxmox LXC) needs: its one-time setup command, the Proxmox host examples and their checklist. Not needed on a mini PC or a virtual machine. |
-| `packaging/` | The single `.deb`: control file, systemd service, install script, install/removal hooks, the one-time hardware (sound) setup command, the build script and the package test. |
-| `docs/` | Decisions (`adr/`), agent settings (`agents/`) and manual checklists. |
+| `launcher/` | The Python code (`launcher/tvnook`), its tests (`launcher/tests`, which describe behaviour and use only `tmp_path`) and the installed entry-point scripts (`launcher/scripts`). |
+| `config/` | Settings installed for the owner to edit (`tv-nook.conf` and the Sway session `sway.conf`, both conffiles). Their header comments explain how each is read. |
+| `data/` | Static data files the package installs: the base Policy (its settings are explained in `launcher/tvnook/policy.py`), the sudoers and polkit rules and the wallpaper. |
+| `container/` | Everything that only a container (an unprivileged Proxmox LXC) needs: its one-time setup command, the Proxmox host examples (with the numbered steps in `container/proxmox/lxc.conf.example`) and their checklist. Not needed on a mini PC or a virtual machine. |
+| `packaging/` | The single `.deb`: control file, systemd service, install script, install/removal hooks, the one-time hardware (sound) setup command, the build script (its header lists where every file ends up) and the package test. |
+| `docs/` | Decisions (`adr/`: why Home closes the App, the shared browser data directory, the generated Policy with a root helper), agent settings (`agents/`) and the manual checklists, one per feature, for what only a real machine can check. |
 | `GLOSSARY.md` | The project vocabulary: Tile, Preset, App, Launcher, Home, Allowlist and so on. |
 | `CLAUDE.md` | Pointers for AI agents working on the repo. |
 | `pyproject.toml` | Package metadata, dependencies, and pytest and ruff configuration. |
@@ -19,13 +20,13 @@ Every folder has a README that explains each file in it.
 | `.gitignore` | Files git should not track. |
 | `.gitattributes` | Keeps Unix line endings on the files that run on Linux. |
 | `install.sh` | Install script: builds the `.deb` from this checkout and installs it, or with `--release` downloads the latest release (see "Install" and "Install from a checkout"). The only thing that adds Brave's apt repository, and only after asking. |
-| `.github/` | The CI workflow (`workflows/ci.yml`): ruff, ShellCheck and pytest on every push; a version tag builds the `.deb`. |
+| `.github/` | The CI workflow (`workflows/ci.yml`): ruff, ShellCheck and pytest on every push; a version tag builds the `.deb`. Its header comment explains the jobs. |
 | `LICENSE` | MIT. |
 
 ## Install
 
 On Ubuntu Server 26.04 LTS: a mini PC or a virtual machine (the main case), or an unprivileged
-Proxmox LXC (see `container/README.md`).
+Proxmox LXC (see "Only in a container" below).
 
 One command. It downloads the latest release and installs it, installing Brave as its own apt
 package along the way:
@@ -38,7 +39,8 @@ If Brave is not already available to apt, the script shows exactly what it would
 signing key and one apt source that trusts only that key) and asks first; add `--yes` to skip the
 question. Brave then gets its security updates from Brave's repository, not from TV Nook. The
 package itself downloads nothing (only `install.sh --release` downloads, and only the `.deb`).
-Everything about the package, including how to build it, is in `packaging/README.md`.
+How the package is built and what it does on install, upgrade, removal and purge is written at
+the top of `packaging/build-deb.sh`, `packaging/tv-nook-install` and `packaging/postrm`.
 
 ## Hardware setup (one time)
 
@@ -52,8 +54,9 @@ sudo tv-nook-setup-hardware --undo     # take it back
 
 The HDMI card and device come from `TV_HDMI_CARD` and `TV_HDMI_DEVICE` in
 `/etc/tv-nook/tv-nook.conf` (`aplay -l` shows them); `--card` and `--device` override them. The
-open hardware questions are listed in `packaging/README.md`, and the manual checklist is
-`docs/checklist-hardware-setup.md`.
+command's header comment (`packaging/tv-nook-setup-hardware`) explains what it changes, and the
+manual checklist is `docs/checklist-hardware-setup.md`. The questions only real hardware can answer
+are each one `TODO(...)` in the file that depends on it.
 
 ### Only in a container
 
@@ -61,8 +64,8 @@ A mini PC or a virtual machine needs nothing more. In an unprivileged Proxmox LX
 also pass in the GPU, the sound card, `/dev/input` and `/run/udev`, and give the remote's receiver
 the right permissions, which the package cannot do. Everything for that lives in `container/`: its
 own command (`tv-nook-setup-container`, with `--proxmox` to print the host lines with the group
-ids found in your container), the example lines and the numbered steps. Start with
-`container/README.md`.
+ids found in your container), the example lines and the numbered steps. Start with the header
+comment of `container/tv-nook-setup-container`; the steps are in `container/proxmox/lxc.conf.example`.
 
 ## Install from a checkout
 
@@ -90,4 +93,14 @@ python -m venv .venv
 On Linux, `packaging/check-shell.sh` runs ShellCheck on every shell script (run it in WSL or Docker
 on Windows; `--list` shows which files it covers). CI (`.github/`) runs exactly these four commands
 on every push. `packaging/test-package.sh` (also run by `pytest` where bash and dpkg exist)
-installs the real `.deb` into a scratch folder. The one runtime dependency, `tldextract`, is explained in `launcher/tvnook/README.md`.
+installs the real `.deb` into a scratch folder. The one runtime dependency, `tldextract`, is explained
+in `launcher/tvnook/domains.py`. The three symlink tests in `test_policy_helper.py` skip themselves on a
+machine that cannot create symlinks (plain Windows without Developer Mode); run the suite once on Linux
+or WSL to see them pass.
+
+## Releasing
+
+Raise `version` in `pyproject.toml`, commit, then `git tag v<version>` and push the tag. CI refuses a tag
+that does not match `pyproject.toml`, builds the `.deb` and attaches it, with `install.sh`, to a GitHub
+release (see the header of `.github/workflows/ci.yml`). Start at `0.x` until the setup is stable on real
+hardware.

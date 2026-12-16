@@ -56,7 +56,6 @@ devices must be passed in before the sound can work.
 
 ## Docs
 
-14. On a clean machine, follow the root `README.md`: the Brave repository commands (key into
-    `/usr/share/keyrings`, one source line with `signed-by`, `apt update`) then
-    `sudo apt install ./tv-nook_*.deb` works exactly as written, and the hardware setup above is
+14. On a clean machine, follow the root `README.md`: the one install command works exactly as
+    written (it asks before adding Brave's apt repository), and the hardware setup above is
     enough to get from there to a Launcher on the TV with sound.

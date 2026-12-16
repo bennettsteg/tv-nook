@@ -27,7 +27,7 @@ in `docs/checklist-packaging.md`.
    `TV_REMOTE_PRODUCT_ID` in the container's config. `tv-nook-setup-container --proxmox` (no sudo)
    prints two blocks. The gids in the `dev` lines equal `getent group video render audio` in the
    container, and no `@NAME@` is left over.
-8. Do the host steps of `container/proxmox/README.md` (container config lines, udev rule, reload
+8. Do the host steps from the comment at the top of `container/proxmox/lxc.conf.example` (container config lines, udev rule, reload
    udev), then stop and start the container. On the host, `ls -l /dev/input/event*` shows the
    remote's event files with the group `100000 + <container input gid>`.
 9. In the container: `ls -l /dev/dri /dev/snd /dev/input` show the nodes with the `video`,
@@ -74,5 +74,5 @@ in `docs/checklist-packaging.md`.
 
 ## Docs
 
-18. In a clean container, follow the root `README.md` and then `container/proxmox/README.md`
-    steps 1 to 8: they are enough to get from there to a Launcher on the TV with sound.
+18. In a clean container, follow the root `README.md` and then the numbered steps 1 to 8 in the comment at
+    the top of `container/proxmox/lxc.conf.example`: they are enough to get from there to a Launcher on the TV with sound.

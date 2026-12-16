@@ -1,4 +1,8 @@
-# CI for TV Nook. What each step does, and how to run it by hand, is in .github/workflows/README.md.
+# CI for TV Nook. Job `checks` runs on every push and pull request: ruff, ruff format, ShellCheck
+# (packaging/check-shell.sh) and pytest, the same commands as the README's Development section. Job
+# `release` runs only for a tag `v<version>` that matches pyproject.toml: it builds the .deb and
+# attaches it, with install.sh, to the GitHub release. Only that job can write, and CI never adds
+# Brave's apt repository.
 name: CI
 
 on:
