@@ -1,7 +1,9 @@
 """The subprocess boundary: the one function that runs an external command.
 
-All Sway, Browser and Settings code goes through `run()`. It takes a list of arguments, never a
-shell string, so no text can be read as a command.
+`run(args, timeout=None, background=False)` takes a list of arguments, never a shell string, so no
+text can be read as a command, and returns `Result(returncode, stdout, stderr)`. A missing program
+is code 127 and a timeout is 124, so callers handle failures one way. `background=True` starts the
+command and returns at once, which is how an App launches.
 """
 
 import subprocess

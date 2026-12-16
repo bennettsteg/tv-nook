@@ -1,7 +1,10 @@
 """Builds the browser Policy: the shipped base Policy plus the parts that depend on the Tiles.
 
-It adds the Allowlist (the domains the browser may visit) and one ad-blocking Shields entry per
-allowed domain. Pure logic with no files or root, so it runs on Windows too.
+It adds the Allowlist after the base's own `URLAllowlist` entries and one ad-blocking Shields entry
+per allowed domain (`bbc.co.uk` -> `[*.]bbc.co.uk`, a local `host:port` stays exact). The base
+(data/policy/policy-base.json, which cannot hold comments) blocks every URL by default, blocks
+popups, notifications and location, turns off Brave's extras and telemetry, and never touches the
+sandbox. Pure logic with no files or root, so it runs on Windows too.
 """
 
 # Open questions (they need the real Brave to answer; each lives here only):

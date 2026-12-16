@@ -2,6 +2,9 @@
 # Package postrm: on remove it deletes what TV Nook generated outside the package's files (the
 # browser Policy, the sudoers and polkit rules, the service and seatd drop-ins); on purge it
 # tidies leftovers. Neither touches the `tv` user, its home, the Tiles, or the setup commands' work.
+# Remove also deletes the sudoers and polkit rules, so a removed package leaves no root right
+# behind, and says so when it deletes the Policy (Brave is then unrestricted). Purge also deletes
+# the conffiles, so edits to tv-nook.conf and sway.conf go.
 
 set -e
 

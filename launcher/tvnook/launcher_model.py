@@ -1,7 +1,10 @@
 """The Launcher's logic with no GTK in it: which Tile is selected and what Enter opens.
 
 The window (launcher.py) forwards keys, clicks and hovers here and draws what the model says, so
-everything testable runs on plain Windows.
+everything testable runs on plain Windows. Arrows move the selection (no wrap-around), Enter or a
+click opens the Tile, and every other key does nothing on the grid; Home is handled by Sway. An
+optional SettingsModel adds the Settings button, and an optional TileEditor adds the "+ Add Tile"
+cell, the Edit/Remove menu and the dialogs.
 """
 
 import hashlib

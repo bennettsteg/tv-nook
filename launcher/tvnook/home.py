@@ -1,7 +1,8 @@
 """The Home command: closes the running App and shows the Launcher (ADR-0001).
 
-Run by a Sway key binding. It asks every non-Launcher window to close, waits a few seconds, then
-has the Browser quit or force-kill any leftover Brave so its audio stops too.
+Run by a Sway key binding. It asks every non-Launcher window to close, waits up to 3 seconds, then
+has the Browser quit or force-kill any leftover Brave so its audio stops too. If only the Launcher
+is present it does nothing.
 """
 
 import sys

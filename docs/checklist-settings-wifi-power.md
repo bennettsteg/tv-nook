@@ -33,7 +33,7 @@ steps need the polkit rule installed (step 13) and the Browser setup steps need 
     Switch it on again.
 12. While a connect runs, run `ps aux | grep nmcli` in another shell and confirm the known limitation:
     the password is visible there for the moment the command runs (see the Wi-Fi section of
-    `launcher/tvnook/README.md`). Check it is **not** in the Launcher's output or in the journal.
+    the docstring of `launcher/tvnook/wifi.py`). Check it is **not** in the Launcher's output or in the journal.
 
 ## Power
 
@@ -48,7 +48,7 @@ steps need the polkit rule installed (step 13) and the Browser setup steps need 
     `systemctl hibernate` still ask for authentication or are refused (they must not succeed silently).
 18. With a second user logged in (an SSH session) and then with `systemd-inhibit --what=shutdown sleep 600`
     running, Reboot still works (the rule also allows the `-multiple-sessions` and `-ignore-inhibit`
-    actions, see `data/polkit/README.md`). `systemctl suspend` is still refused.
+    actions, see `data/polkit/50-tv-nook.rules`). `systemctl suspend` is still refused.
 
 ## Browser setup
 

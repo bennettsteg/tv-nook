@@ -1,6 +1,7 @@
 #!/bin/bash
 # Package postinst: after unpacking (first install and every upgrade) it hands over to
-# tv-nook-install, which does the real work and is safe to repeat.
+# tv-nook-install, which does the real work and is safe to repeat. Without Brave, `apt install`
+# refuses before unpacking anything; on an upgrade the conffiles keep the owner's edits.
 
 set -e
 

@@ -3,6 +3,11 @@
 `python3 -m tvnook.sway` is the watcher the Sway config starts: it closes any window that is not
 the Launcher, the debug terminal or the single App of a Tile.
 
+The Launcher (app id `tv-nook-launcher`) can never be closed through this module. An App is a
+window whose id is `brave-` plus a current Tile's hostname; if several look like Apps the oldest
+stays. An unreadable Tiles file ends the watcher with exit 1 rather than closing every App, and
+the respawn loop restarts it.
+
 Open question (needs the real hardware; lives here only):
 TODO(window identifier): what is the Sway `app_id` of a Brave App with a custom --user-data-dir and
      --profile-directory? Assumed `brave-<host>__<path>-<profile>`, so windows are matched on

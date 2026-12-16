@@ -1,8 +1,10 @@
 """The Launcher window (GTK 4): a fullscreen grid of Tiles.
 
 Deliberately thin: it draws what LauncherModel says and forwards keys, clicks and hovers to it. Run
-it in the Sway session with `python3 -m tvnook.launcher`; it needs the system packages python3-gi
-and gir1.2-gtk-4.0 and is checked by hand because it needs GTK and a display.
+it with `python3 -m tvnook.launcher`; it needs the system packages python3-gi and gir1.2-gtk-4.0
+and is checked by hand because it needs GTK and a display. Its Sway app id must be
+`sway.LAUNCHER_APP_ID`, or Home and the one-App rule would close it; GTK rejects that name as an
+application id, so the window sets it as the program name instead.
 """
 
 import argparse
@@ -194,7 +196,9 @@ class LauncherWindow(Gtk.ApplicationWindow):
             on_click(cell, self._on_click, index, button=1)  # right-click is the menu below
             on_click(cell, self._on_right_click, index, button=3, signal="pressed")
             motion = Gtk.EventControllerMotion()
-            motion.connect("motion", self._on_motion, index)  # "motion", not "enter": see README
+            motion.connect(
+                "motion", self._on_motion, index
+            )  # "motion", not "enter": a scrolling Tile must not steal the selection
             cell.add_controller(motion)
             self.grid.attach(cell, index % columns, index // columns, 1, 1)
             self.cells.append(cell)

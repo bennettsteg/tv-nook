@@ -3,6 +3,11 @@
 # real dpkg into a scratch folder (no root needed, dpkg 1.21.2 or newer), including running the
 # install script twice. Commands that would change the machine are stand-ins that only log, and
 # curl, wget and apt must never be called. Exit 0: all checks passed; 77: this machine can't run it.
+#
+# It checks the package (Brave dependency, conffiles, root-owned Python), a refused install without
+# Brave, the install script run twice changing nothing, an upgrade keeping edited conffiles,
+# container versus bare metal, bad config refused, and removal and purge keeping the user and Tiles.
+# launcher/tests/test_package_install.py runs it and skips without bash and dpkg.
 
 # shellcheck disable=SC2016,SC2317,SC2329
 # (the stand-ins are single-quoted text on purpose; the check functions are called through `check`)

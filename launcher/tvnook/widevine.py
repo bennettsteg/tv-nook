@@ -3,6 +3,9 @@
 Brave ships with Widevine off and only a person can switch it, so Settings > Browser setup opens
 this page; the base Policy allows `brave://settings` and `brave://components` for it.
 
+It opens as an App in its own Profile `_setup`, the one Profile that belongs to no Tile, because
+Widevine is stored once for the shared data directory (ADR-0002).
+
 Open questions (need the real hardware and Netflix; each lives here only):
 TODO(widevine profiles): does a Tile's Profile play DRM after Widevine is switched on in the setup
      Profile (`_setup`)? One switch should be enough (browser-wide Local State); unverified.

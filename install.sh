@@ -10,7 +10,9 @@
 #
 # It is the only place that adds Brave's apt repository. Brave stays its own apt package, so it gets
 # security updates from Brave's repository. If it isn't installable the script prints exactly what it
-# would add and asks first (unless --yes).
+# would add and asks first (unless --yes); any answer except yes leaves the machine untouched. From a
+# checkout it builds the .deb with `build-deb.sh --dev` (a +dev<time> version, so apt always takes
+# your files) and installs that.
 
 set -euo pipefail
 
@@ -19,7 +21,7 @@ release_url="https://github.com/bennettsteg/tv-nook/releases/latest/download/tv-
 mode="dev"  # dev: build from the checkout; release: download the latest release
 assume_yes=0  # 1: add Brave's repository without asking
 
-# Brave's own apt repository: the same three things the root README.md shows.
+# Brave's own apt repository (check https://brave.com/linux/ for the current form).
 brave_key_url="https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg"
 brave_key_file="/usr/share/keyrings/brave-browser-archive-keyring.gpg"
 brave_source_file="/etc/apt/sources.list.d/brave-browser-release.list"

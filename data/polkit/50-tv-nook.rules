@@ -9,7 +9,8 @@
 // session is open (-multiple-sessions) or a program holds a shutdown lock (-ignore-inhibit).
 // Without them Power would fail whenever someone is logged in over SSH.
 //
-// The user name `tv` is written into the file, like in data/sudoers/tv-nook.
+// The user name `tv` is written into the file, like in data/sudoers/tv-nook. tv-nook-install writes
+// it to /etc/polkit-1/rules.d/50-tv-nook.rules and package removal deletes it.
 
 polkit.addRule(function (action, subject) {
     if (subject.user == "tv" &&

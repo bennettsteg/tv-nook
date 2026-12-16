@@ -10,6 +10,13 @@
 # The block keeps the marker lines it had when it lived in tv-nook-setup-hardware, so an existing
 # block is recognised, not doubled. DPKG_ROOT (empty outside tests) prefixes every file path.
 #
+# Only a container needs this: the package cannot apply the Proxmox host side, so container/proxmox/
+# ships example lines that `--proxmox` prints filled in (the steps are in lxc.conf.example). Run it,
+# apply the host lines, restart the container, then run it again to mount /run/udev; the sound setup
+# is separate (tv-nook-setup-hardware). The container has no udev, so the host shares its udev folder
+# and this command bind-mounts it on /run/udev through fstab, because systemd mounts its own tmpfs
+# on /run.
+#
 # TODO(udev mount in lxc): is a bind mount from fstab (host folder shared at --udev-source) the
 #   right way to get /run/udev inside the container? systemd mounts its own tmpfs on /run, which
 #   may hide a mount placed on /run/udev directly. Verify on the LXC, then delete this TODO.
@@ -129,7 +136,7 @@ done
 
 conf="${root}/etc/tv-nook/tv-nook.conf"
 if [ -f "${conf}" ]; then
-    # Plain KEY="value" lines, valid shell on purpose (see config/README.md).
+    # Plain KEY="value" lines, valid shell on purpose (see config/tv-nook.conf).
     # shellcheck source=/dev/null
     . "${conf}"
 fi
@@ -287,7 +294,7 @@ apply() {
     if is_mounted; then
         say "/run/udev is already mounted"
     elif [ ! -d "${root}${udev_source}" ]; then
-        warn "${udev_source} does not exist in this container: share the host's /run/udev into it first (container/proxmox/README.md), restart the container and run this again"
+        warn "${udev_source} does not exist in this container: share the host's /run/udev into it first (see container/proxmox/lxc.conf.example), restart the container and run this again"
     else
         mkdir -p -- "${udev_target}"
         mount -o bind,ro -- "${root}${udev_source}" "${udev_target}"

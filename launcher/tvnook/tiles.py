@@ -1,7 +1,10 @@
 """The Tiles store: reads and writes the user's Tiles file (`{"tiles": [...]}`).
 
-A Tile is a dict with "id", "name", "url" and "allow" (Extra allowed domains). The store never
-overwrites a file it can't understand: that raises TilesError instead.
+A Tile is a dict with "id", "name", "url" and "allow" (Extra allowed domains). The id is the name
+slugified (`netflix`, `netflix-2`) and never changes, so a rename keeps the Profile. add, edit and
+remove save the file and then run the Policy step, restoring the previous file byte for byte if it
+fails. The store never overwrites a file it can't understand (TilesError), and first_run() copies
+the Presets only if no file exists.
 """
 
 import copy

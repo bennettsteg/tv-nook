@@ -16,6 +16,12 @@
 # The `devN:` lines need Proxmox 8.1 or newer. They pass one device node each and set its
 # group inside the container, so an unprivileged container can use it. (Older Proxmox:
 # use lxc.mount.entry lines for the nodes and chown them on the host to the mapped gid.)
+#
+# Steps: run `tv-nook-setup-container --proxmox` in the container to print this file and the udev
+# rule filled in, append this file to the container's config on the host, install the rule and
+# reload udev, restart the container, then run `sudo tv-nook-setup-container` again. The device
+# lines set a group so an unprivileged container can use each node; the container's own group ids
+# are read with `getent`, so none is ever copied from another machine.
 
 # Graphics (the GPU) for Sway and Brave.
 dev0: /dev/dri/card0,gid=@VIDEO_GID@
