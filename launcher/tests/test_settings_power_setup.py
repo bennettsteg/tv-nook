@@ -163,6 +163,7 @@ def test_the_browser_setup_button_opens_the_widevine_settings_page():
             "--ozone-platform=wayland",
             f"--user-data-dir={default_data_dir(Config())}",
             "--profile-directory=_setup",
+            "--kiosk",
             "--app=brave://settings/extensions",
         ],
     ]
