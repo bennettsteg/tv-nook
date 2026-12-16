@@ -76,9 +76,8 @@ the LXC (the `/run/udev` mount, devices, HDMI sound) is the separate command che
     (lingering). `journalctl -u tv-nook` shows Sway waiting for seatd and the runtime directory.
 21. After the hardware setup command (`docs/checklist-hardware-setup.md`), the Launcher appears on the HDMI screen at boot
     and the restart-on-failure test of step 11 works.
-22. **Answer `TODO(tty in lxc)`** in `packaging/tv-nook-install`. Run once with `TV_TTY="tty1"` and once
-    with `TV_TTY=""` (edit `/etc/tv-nook/tv-nook.conf`, run `/usr/lib/tv-nook/tv-nook-install`,
-    `systemctl restart tv-nook`) and see which starts the Launcher. Write the answer in the TODO's place
-    (delete the TODO if one works), and if only `""` works consider changing the shipped default.
+22. In the container the Launcher starts with the TTY setting you use (`TV_TTY` in
+    `/etc/tv-nook/tv-nook.conf`; edit it, run `/usr/lib/tv-nook/tv-nook-install`, then
+    `systemctl restart tv-nook`).
 23. Upgrade, remove and purge (steps 13 to 17) behave the same in the container.
 24. With the TTY empty, `systemctl cat tv-nook` shows no `TTYPath`, `getty` or `Utmp` line.

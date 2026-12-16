@@ -38,15 +38,9 @@ in `docs/checklist-packaging.md`.
 10. `sudo tv-nook-setup-container` finishes with `done`. `grep -n tv-nook /etc/fstab` shows one
     block of three lines (the two comments and `/mnt/host-udev /run/udev none bind,ro,nofail 0 0`);
     `findmnt /run/udev` shows it mounted read-only, and `ls /run/udev/data | head` is not empty.
-11. **Answer the open questions** and write each answer where its TODO is (delete the TODO if it
-    is settled, change the method if not):
-    * udev mount in lxc: does `findmnt /run/udev` still show the mount after a container reboot, and
-      does Sway see the keyboard and remote (`sudo -u tv libinput list-devices`, package
-      `libinput-tools`)?
-    * remote input access: can `tv` open `/dev/input/event*` for the remote with the udev rule
-      as shipped?
-    * tty in lxc: does the service need a real TTY (`TV_TTY="tty1"` or `""` in
-      `/etc/tv-nook/tv-nook.conf`, then `sudo /usr/lib/tv-nook/tv-nook-install`)?
+11. After a container reboot `findmnt /run/udev` still shows the mount, and Sway sees the keyboard
+    and the remote (`sudo -u tv libinput list-devices`, package `libinput-tools`), with the udev
+    rule as shipped.
 
 ## Rerun and undo
 

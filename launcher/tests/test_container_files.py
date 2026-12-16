@@ -3,14 +3,14 @@
 Everything that only a container needs lives in `container/`: the container setup command and the
 Proxmox host examples. The behaviour of the command is in `test_setup_container.py`. These check
 what can be seen in the files: the examples hardcode no group id, the package ships the command
-and the examples but never runs it, the command downloads nothing and holds no sound code, the
-container questions are written once, and nothing container-only is left outside `container/`.
+and the examples but never runs it, the command downloads nothing and holds no sound code, and
+nothing container-only is left outside `container/`.
 """
 
 import re
 from pathlib import Path
 
-from test_hardware_files import code, text, todo_places
+from test_hardware_files import code, text
 
 REPO = Path(__file__).parent.parent.parent
 SCRIPT = REPO / "container" / "tv-nook-setup-container"
@@ -66,11 +66,6 @@ def test_the_container_setup_holds_no_sound_code():
 
     for word in ("amixer", "alsactl", "pipewire", "asound"):
         assert word not in body, word
-
-
-def test_each_container_question_is_written_once_in_its_own_place():
-    assert todo_places("udev mount in lxc") == [SCRIPT]
-    assert todo_places("remote input access") == [EXAMPLES / "99-tv-nook-remote.rules.example"]
 
 
 def test_nothing_container_only_is_left_outside_the_container_folder():

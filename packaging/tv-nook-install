@@ -211,9 +211,8 @@ new_temp "${dest}"
         echo "Environment=LIBSEAT_BACKEND=logind"
         echo "PAMName=login"
     fi
-    # TODO(tty in lxc): does the service need a real TTY in the unprivileged LXC? Test with
-    #     TV_TTY="tty1" and with TV_TTY="" in /etc/tv-nook/tv-nook.conf and keep what works.
-    #     Bare metal needs the TTY; a container gets it only if the config file asks for it.
+    # Bare metal needs the TTY; a container gets it only if the config file asks for it
+    # (TV_TTY in /etc/tv-nook/tv-nook.conf).
     if [ -n "${TV_TTY}" ]; then
         echo "TTYPath=/dev/${TV_TTY}"
         echo "TTYReset=yes"

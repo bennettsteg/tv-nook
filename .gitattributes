@@ -14,3 +14,5 @@ packaging/** text eol=lf
 container/** text eol=lf
 # The workflow is read by GitHub's Linux runners.
 .github/** text eol=lf
+# The Docker test machine (dev/): shell scripts and config must stay Unix inside the container.
+dev/** text eol=lf

@@ -78,6 +78,11 @@ asks before doing it; this script is the only place that ever adds Brave's repos
 answer except yes leaves the machine untouched (`--yes` answers it for you). The service is enabled but not started: start it
 with `sudo systemctl start tv-nook` or reboot.
 
+## Try the Sway session in Docker
+
+`dev/sway-test.sh` runs the real Sway config, Launcher and Brave in a headless container and checks the
+windows (Git Bash, WSL or Linux, with Docker running). Its header comment explains the options.
+
 ## Development
 
 Needs Python 3.10 or newer. Works on Linux and on plain Windows.

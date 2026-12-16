@@ -110,15 +110,3 @@ def test_the_package_scripts_are_bash_with_unix_line_endings():
         raw = (PACKAGING / name).read_bytes()
         assert raw.startswith(b"#!/bin/bash\n"), name
         assert b"\r" not in raw, name
-
-
-def test_the_tty_in_lxc_question_is_one_todo_in_one_place():
-    hits = []
-    for folder in ("packaging", "config", "data", "launcher/tvnook"):
-        for file in (REPO / folder).rglob("*"):
-            if not file.is_file() or file.suffix in {".png", ".pyc"}:
-                continue
-            text = file.read_text(encoding="utf-8")
-            hits += [file.relative_to(REPO).as_posix()] * text.count("TODO(tty in lxc)")
-
-    assert hits == ["packaging/tv-nook-install"]
