@@ -1,0 +1,89 @@
+# CI for TV Nook. What each step does, and how to run it by hand, is in .github/README.md.
+name: CI
+
+on:
+  push:
+    # Every branch, and (because naming `tags` alone would switch branch pushes off) version tags.
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs on every push to any branch (and on every pull request): style, shell scripts, tests.
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the project and its dev tools
+        run: pip install -e ".[dev]"
+
+      - name: ruff (lint)
+        run: ruff check .
+
+      - name: ruff (format)
+        run: ruff format --check .
+
+      - name: ShellCheck every shell script
+        run: |
+          command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
+          packaging/check-shell.sh
+
+      - name: pytest (includes the package install test, which needs dpkg)
+        run: pytest
+
+  # Only for a version tag such as v0.1.0: builds the .deb once the checks above passed.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: checks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag must name the version in pyproject.toml
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match version ${version} in pyproject.toml"
+            exit 1
+          fi
+
+      - name: Build the .deb
+        run: |
+          # The commit time as the file time, so the same commit gives the same package.
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" packaging/build-deb.sh --output dist
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb
+
+      - name: Add the fixed-name files the one-command install downloads
+        run: |
+          # releases/latest/download/<name> needs the same name on every release.
+          cp dist/tv-nook_*_all.deb dist/tv-nook.deb
+          cp install.sh dist/install.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-nook-deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+      - name: Attach the .deb to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/*.deb dist/install.sh --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/install.sh --title "${GITHUB_REF_NAME}" --generate-notes
+          fi

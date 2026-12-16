@@ -1,0 +1,29 @@
+# TV Nook: Sway as the `tv` user, started at boot. A dedicated service, not getty autologin.
+# Installed as /usr/lib/systemd/system/tv-nook.service.
+#
+# This file is the same on every machine. What differs between machines (which user, whether
+# a TTY and a login session are used, seatd or logind, the user's runtime directory) is written
+# at install time by /usr/lib/tv-nook/tv-nook-install into
+# /etc/systemd/system/tv-nook.service.d/10-tv-nook.conf, from /etc/tv-nook/tv-nook.conf.
+
+[Unit]
+Description=TV Nook: Sway session with the Launcher
+Documentation=https://github.com/bennettsteg/tv-nook
+# Wait for logind (bare metal) and seatd (containers). Ordering only: a unit that is not
+# there is simply ignored, so the same line serves both. The drop-in adds the runtime directory.
+After=systemd-user-sessions.service systemd-logind.service seatd.service
+# Start again however often it takes: a black screen is the worst outcome.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Safe default if the drop-in is ever missing: never run Sway as root.
+User=tv
+ExecStart=/usr/bin/sway --config /etc/tv-nook/sway.conf
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

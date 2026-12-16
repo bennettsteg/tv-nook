@@ -1,0 +1,24 @@
+// TV Nook: let the `tv` user reboot and power off the machine, and nothing else.
+//
+// systemd-logind asks polkit before it reboots or powers off. Without this rule the
+// request from the Launcher (`systemctl reboot` / `systemctl poweroff`) is refused or
+// waits for a password nobody can type. Any other action falls through to polkit's
+// defaults, because this rule returns nothing for it.
+//
+// The six actions are reboot and power-off, each in the variants logind asks for when another
+// session is open (-multiple-sessions) or a program holds a shutdown lock (-ignore-inhibit).
+// Without them Power would fail whenever someone is logged in over SSH.
+//
+// The user name `tv` is written into the file, like in data/sudoers/tv-nook.
+
+polkit.addRule(function (action, subject) {
+    if (subject.user == "tv" &&
+        (action.id == "org.freedesktop.login1.reboot" ||
+         action.id == "org.freedesktop.login1.reboot-multiple-sessions" ||
+         action.id == "org.freedesktop.login1.reboot-ignore-inhibit" ||
+         action.id == "org.freedesktop.login1.power-off" ||
+         action.id == "org.freedesktop.login1.power-off-multiple-sessions" ||
+         action.id == "org.freedesktop.login1.power-off-ignore-inhibit")) {
+        return polkit.Result.YES;
+    }
+});

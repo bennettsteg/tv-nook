@@ -1,0 +1,10 @@
+# ShellCheck configuration for every shell script in the repo.
+# Run it with:  packaging/check-shell.sh   (in WSL, Docker or on Linux; it finds every script)
+
+# All TV Nook scripts are bash.
+shell=bash
+
+# Also report the optional style checks that catch common bugs.
+enable=quote-safe-variables
+enable=require-variable-braces
+enable=check-unassigned-uppercase

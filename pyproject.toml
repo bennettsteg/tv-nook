@@ -1,0 +1,33 @@
+[project]
+name = "tv-nook"
+version = "0.1.0"
+description = "Browser-only TV appliance: a Launcher of Tiles that open as fullscreen Brave Apps."
+license = { text = "MIT" }
+requires-python = ">=3.10"
+# One runtime dependency so far. See launcher/tvnook/README.md for why.
+dependencies = ["tldextract>=5"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["launcher"]
+include = ["tvnook*"]
+
+[tool.pytest.ini_options]
+testpaths = ["launcher/tests"]
+# Lets `pytest` run from a fresh checkout without installing the package first.
+pythonpath = ["launcher"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["launcher", "launcher/tests"]
+
+[tool.ruff.lint]
+# E/F: pycodestyle + pyflakes, I: import order, B: bugbear, UP: modern syntax
+select = ["E", "F", "I", "B", "UP"]

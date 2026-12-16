@@ -1,0 +1,14 @@
+# data
+
+Data files the package installs on the target machine. They are not Python code.
+
+| Folder | What it holds | Installed as |
+| --- | --- | --- |
+| `policy/` | The static base Policy for Brave. | `/usr/share/tv-nook/policy-base.json` |
+| `sudoers/` | The sudoers rule that lets the `tv` user run the Policy helper. | Template `/usr/share/tv-nook/sudoers`; `tv-nook-install` writes `/etc/sudoers.d/tv-nook` (mode 0440) from it for the configured user |
+| `polkit/` | The polkit rule that lets the `tv` user reboot and power off, and nothing else. | Template `/usr/share/tv-nook/polkit.rules`; `tv-nook-install` writes `/etc/polkit-1/rules.d/50-tv-nook.rules` from it |
+| `wallpaper/` | The wallpaper Sway shows behind the Tiles. | `/usr/share/tv-nook/wallpaper.png` |
+
+`packaging/build-deb.sh` copies these files into the package; `packaging/README.md` lists where
+every file of the repository ends up. Line endings are forced to Unix by `.gitattributes`, so a
+Windows checkout does not break them.

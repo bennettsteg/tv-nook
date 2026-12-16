@@ -1,0 +1,36 @@
+Package: tv-nook
+Version: @VERSION@
+Architecture: all
+Section: misc
+Priority: optional
+Maintainer: Bennett Steg <bennettsteg@users.noreply.github.com>
+Homepage: https://github.com/bennettsteg/tv-nook
+Depends: brave-browser,
+ sway,
+ seatd,
+ foot,
+ wireplumber,
+ pipewire,
+ pipewire-pulse,
+ pipewire-bin,
+ python3 (>= 3.10),
+ python3-gi,
+ gir1.2-gtk-4.0,
+ python3-tldextract (>= 5),
+ sudo,
+ polkitd | policykit-1,
+ systemd,
+ dbus-user-session,
+ procps,
+ fonts-dejavu-core
+Recommends: network-manager,
+ libgl1-mesa-dri
+Description: browser-only TV appliance on Sway, with a Launcher of Tiles
+ TV Nook boots a machine into a fullscreen Launcher: a grid of Tiles. Each
+ Tile opens a website as an App, a fullscreen Brave window with its own
+ Profile. A browser Policy generated from the Tiles blocks every site that
+ is not one of them. Runs as the unprivileged "tv" user on bare metal or in
+ an unprivileged Proxmox LXC.
+ .
+ Brave must already be installed from Brave's own apt repository; this
+ package never downloads anything.

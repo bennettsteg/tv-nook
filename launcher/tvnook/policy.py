@@ -1,0 +1,41 @@
+"""Builds the browser Policy: the shipped base Policy plus the parts that depend on the Tiles.
+
+It adds the Allowlist (the domains the browser may visit) and one ad-blocking Shields entry per
+allowed domain. Pure logic with no files or root, so it runs on Windows too.
+"""
+
+# Open questions (they need the real Brave to answer; each lives here only):
+# TODO(policy reload): how quickly does a running Brave pick up a rewritten Policy file?
+#   Check brave://policy after adding a Tile while an App is open.
+# TODO(brave:// blocked): does URLBlocklist ["*"] also block brave://settings and
+#   brave://components although they are in URLAllowlist (needed for Widevine setup)?
+
+from tvnook.tiles import allowlist_for
+
+
+def build_policy(tiles, base):
+    """Return the Policy (a dict) for `tiles`, merged onto the static `base` Policy.
+
+    Entries the base already lists are kept, the generated ones follow. Raises TilesError
+    if a Tile's URL or Extra allowed domain is not allowed.
+    """
+    allowlist = allowlist_for(tiles)  # validates every URL again
+    generated = {
+        "URLAllowlist": allowlist,
+        "BraveShieldsEnabledForUrls": [_shields_pattern(entry) for entry in allowlist],
+    }
+    policy = dict(base)
+    for key, entries in generated.items():
+        policy[key] = list(
+            dict.fromkeys([*base.get(key, []), *entries])
+        )  # base first, no duplicates
+    return policy
+
+
+def _shields_pattern(entry):
+    """Allowlist entry -> Brave content-setting pattern.
+
+    "bbc.co.uk"         -> "[*.]bbc.co.uk"   (the site and all its subdomains)
+    "192.168.1.20:8096" -> "192.168.1.20:8096" (an exact host and port)
+    """
+    return entry if ":" in entry else f"[*.]{entry}"

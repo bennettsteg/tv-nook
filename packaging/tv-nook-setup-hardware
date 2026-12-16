@@ -1,0 +1,343 @@
+#!/bin/bash
+# tv-nook-setup-hardware: the one-time HDMI sound setup, the same on a mini PC, a VM or a container.
+# It defines a PipeWire output on ALSA hw:CARD,DEVICE in the tv user's home, unmutes the card's
+# controls, stores the level with alsactl, and warns if the tv user lacks a hardware group.
+# Safe to repeat; --undo restores the old ALSA state. (Container-only setup is tv-nook-setup-container.)
+#
+#   sudo tv-nook-setup-hardware [--undo]     options: --card N --device N --volume PERCENT
+#
+# DPKG_ROOT (empty outside tests) prefixes every file path so tests can run it in a scratch folder.
+#
+# TODO(hdmi unmute controls): which ALSA controls unmute HDMI on the target GPU? This unmutes every
+#   IEC958, Master and PCM control the card lists. If sound stays silent, run
+#   `amixer -c CARD scontrols` and narrow or extend CONTROLS_PATTERN below.
+
+set -euo pipefail
+
+root="${DPKG_ROOT:-}"
+root="${root%/}"
+
+# Defaults, overridden by the config file and then by the options (they match config/tv-nook.conf).
+TV_USER="tv"
+TV_HDMI_CARD="0"
+TV_HDMI_DEVICE="3"
+
+volume="100"
+mode="apply"
+# The ALSA controls that are unmuted (volume is set only on the ones that have one).
+CONTROLS_PATTERN='^(IEC958|Master|PCM)$'
+
+warnings=0  # counted so the end can say "finished with N warnings"
+tmpfiles=()  # temporary files to delete on exit
+
+say() {
+    echo "tv-nook-setup: $*"
+}
+
+warn() {
+    warnings=$((warnings + 1))
+    echo "tv-nook-setup: warning: $*" >&2
+}
+
+die() {
+    echo "tv-nook-setup: error: $*" >&2
+    exit 1
+}
+
+cleanup() {
+    local file
+    for file in "${tmpfiles[@]}"; do
+        rm -f -- "${file}"
+    done
+}
+trap cleanup EXIT  # runs however the script ends
+
+usage() {
+    cat <<'EOF'
+usage: tv-nook-setup-hardware [options]
+
+  (no mode)           set up the HDMI sound output and unmute it; safe to repeat
+  --undo              take back what a previous run changed
+
+options:
+  --card N            HDMI sound card number (default: TV_HDMI_CARD in tv-nook.conf)
+  --device N          HDMI sound device number (default: TV_HDMI_DEVICE in tv-nook.conf)
+  --volume PERCENT    level for the card's Master/PCM controls, 0 to 100 (default 100)
+  -h, --help          this text
+
+Card and device numbers come from `aplay -l`. In a container, see also tv-nook-setup-container.
+EOF
+}
+
+# --- Options -----------------------------------------------------------------------
+
+override_card=""
+override_device=""
+
+while [ "$#" -gt 0 ]; do
+    case "${1}" in
+        --undo)
+            mode="undo"
+            shift
+            ;;
+        --card)
+            override_card="${2:?--card needs a number}"
+            shift 2
+            ;;
+        --device)
+            override_device="${2:?--device needs a number}"
+            shift 2
+            ;;
+        --volume)
+            volume="${2:?--volume needs a number}"
+            shift 2
+            ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+# --- Configuration -----------------------------------------------------------------
+
+conf="${root}/etc/tv-nook/tv-nook.conf"
+if [ -f "${conf}" ]; then
+    # Plain KEY="value" lines, valid shell on purpose (see config/README.md).
+    # shellcheck source=/dev/null
+    . "${conf}"
+fi
+[ -z "${override_card}" ] || TV_HDMI_CARD="${override_card}"
+[ -z "${override_device}" ] || TV_HDMI_DEVICE="${override_device}"
+
+# These values end up in a config file and in commands: refuse a bad one before changing anything.
+[[ "${TV_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "TV_USER in ${conf} is not a valid user name"
+[[ "${TV_HDMI_CARD}" =~ ^[0-9]{1,2}$ ]] || die "the sound card must be a number like 0 (see aplay -l)"
+[[ "${TV_HDMI_DEVICE}" =~ ^[0-9]{1,2}$ ]] || die "the sound device must be a number like 3 (see aplay -l)"
+[[ "${volume}" =~ ^([0-9]|[1-9][0-9]|100)$ ]] || die "--volume must be a whole number from 0 to 100"
+
+# --- Helpers -----------------------------------------------------------------------
+
+# replace_file TEMPFILE DEST MODE: move TEMPFILE over DEST unless the content is the same.
+# Returns 0 when DEST changed, 1 when it was already right.
+replace_file() {
+    local tmp="${1}" dest="${2}" mode="${3}"
+    if [ -f "${dest}" ] && [ ! -L "${dest}" ] && cmp -s -- "${tmp}" "${dest}"; then
+        rm -f -- "${tmp}"
+        return 1
+    fi
+    chmod "${mode}" "${tmp}"
+    mv -f -- "${tmp}" "${dest}"
+    return 0
+}
+
+new_temp() {
+    tmp="$(mktemp -- "${1}.XXXXXX")"
+    tmpfiles+=("${tmp}")
+}
+
+require_root() {
+    if [ -z "${root}" ] && [ "$(id -u)" -ne 0 ]; then
+        die "run this as root: sudo tv-nook-setup-hardware"
+    fi
+}
+
+# --- The HDMI sound output ---------------------------------------------------------
+
+# Setup runs as root but the sound output belongs in the tv user's home.
+tv_uid=""
+tv_gid=""
+tv_home=""
+
+find_user() {
+    local entry
+    entry="$(getent passwd "${TV_USER}")" ||
+        die "the user ${TV_USER} does not exist; install the tv-nook package first"
+    IFS=: read -r _ _ tv_uid tv_gid _ tv_home _ <<<"${entry}"
+    [[ "${tv_home}" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "cannot use the home folder '${tv_home}' of ${TV_USER}"
+}
+
+sink_dir() {
+    echo "${root}${tv_home}/.config/pipewire/pipewire.conf.d"
+}
+
+sink_file() {
+    echo "$(sink_dir)/50-tv-nook-hdmi.conf"
+}
+
+# make_user_dirs: create the sound output folders, each owned by the tv user.
+make_user_dirs() {
+    local path="${root}${tv_home}" part
+    for part in .config pipewire pipewire.conf.d; do
+        path="${path}/${part}"
+        if [ ! -d "${path}" ]; then
+            mkdir -- "${path}"
+            chown "${tv_uid}:${tv_gid}" -- "${path}"
+        fi
+    done
+}
+
+# write_sink_config: write the PipeWire output definition; returns 0 when the file changed.
+write_sink_config() {
+    local dest tmp
+    dest="$(sink_file)"
+    make_user_dirs
+    new_temp "${dest}"
+    cat >"${tmp}" <<EOF
+# Written by tv-nook-setup-hardware: the TV's HDMI sound output, ALSA card ${TV_HDMI_CARD},
+# device ${TV_HDMI_DEVICE}. Undo with: sudo tv-nook-setup-hardware --undo
+context.objects = [
+    {   factory = adapter
+        args = {
+            factory.name           = api.alsa.pcm.sink
+            node.name              = "tv_nook_hdmi"
+            node.description       = "HDMI (TV Nook)"
+            media.class            = "Audio/Sink"
+            api.alsa.path          = "hw:${TV_HDMI_CARD},${TV_HDMI_DEVICE}"
+            audio.position         = [ FL FR ]
+        }
+    }
+]
+EOF
+    if replace_file "${tmp}" "${dest}" 0644; then
+        chown "${tv_uid}:${tv_gid}" -- "${dest}"
+        return 0
+    fi
+    return 1
+}
+
+# --- ALSA: unmute, set the level, store it -----------------------------------------
+
+state_dir="${root}/var/lib/tv-nook/hardware-setup"
+alsa_state="${root}/var/lib/alsa/asound.state"
+alsa_backup="${state_dir}/asound.state.before"
+
+unmute_and_store() {
+    local controls line name index touched=0
+    if ! controls="$(amixer -c "${TV_HDMI_CARD}" scontrols 2>/dev/null)"; then
+        warn "cannot read sound card ${TV_HDMI_CARD} (see aplay -l; is the sound device available to this machine or container?); sound left as it is"
+        return 0
+    fi
+
+    # Keep the old ALSA state once, so --undo can put it back.
+    if [ -f "${alsa_state}" ] && [ ! -e "${alsa_backup}" ]; then
+        mkdir -p -- "${state_dir}"
+        cp -p -- "${alsa_state}" "${alsa_backup}"
+        say "kept a copy of the old ALSA state in ${alsa_backup#"${root}"}"
+    fi
+
+    while IFS= read -r line; do
+        if [[ "${line}" =~ ^Simple\ mixer\ control\ \'([^\']+)\',([0-9]+) ]]; then
+            name="${BASH_REMATCH[1]}"
+            index="${BASH_REMATCH[2]}"
+            [[ "${name}" =~ ${CONTROLS_PATTERN} ]] || continue
+            touched=$((touched + 1))
+            case "${name}" in
+                IEC958)
+                    amixer -c "${TV_HDMI_CARD}" -q sset "${name},${index}" unmute ||
+                        say "note: ${name},${index} could not be unmuted"
+                    ;;
+                *)
+                    amixer -c "${TV_HDMI_CARD}" -q sset "${name},${index}" "${volume}%" unmute ||
+                        say "note: ${name},${index} could not be set"
+                    ;;
+            esac
+        fi
+    done <<<"${controls}"
+
+    if [ "${touched}" -eq 0 ]; then
+        warn "card ${TV_HDMI_CARD} has no IEC958, Master or PCM control to unmute; try another --card"
+        return 0
+    fi
+    say "unmuted ${touched} control(s) on card ${TV_HDMI_CARD}, level ${volume}%"
+    if alsactl store "${TV_HDMI_CARD}"; then
+        say "stored the sound level (it survives a reboot)"
+    else
+        warn "alsactl could not store the level"
+    fi
+}
+
+restore_alsa() {
+    if [ -f "${alsa_backup}" ]; then
+        cp -p -- "${alsa_backup}" "${alsa_state}"
+        rm -f -- "${alsa_backup}"
+        rmdir --ignore-fail-on-non-empty -- "${state_dir}" 2>/dev/null || true
+        say "put the old ALSA state back"
+        alsactl restore "${TV_HDMI_CARD}" || warn "alsactl could not load the old state; it applies at the next boot"
+    else
+        say "no ALSA state copy was kept, so the mixer is left as it is"
+    fi
+}
+
+# --- Modes -------------------------------------------------------------------------
+
+apply() {
+    find_user
+
+    local sink_path
+    sink_path="$(sink_file)"
+    if write_sink_config; then
+        say "defined the HDMI sound output (card ${TV_HDMI_CARD}, device ${TV_HDMI_DEVICE}) in ${sink_path#"${root}"}"
+        say "restart PipeWire to pick it up: reboot, or restart user@${tv_uid}.service"
+    else
+        say "the HDMI sound output is already defined"
+    fi
+
+    unmute_and_store
+
+    local name missing=""
+    for name in audio video render input; do
+        if ! id -nG "${TV_USER}" | tr ' ' '\n' | grep -qx -- "${name}"; then
+            missing="${missing} ${name}"
+        fi
+    done
+    if [ -n "${missing}" ]; then
+        warn "${TV_USER} is not in the group(s):${missing}; run: sudo usermod -aG <group> ${TV_USER}"
+    fi
+    if [ "${warnings}" -gt 0 ]; then
+        say "finished with ${warnings} warning(s) above; fix them and run this again"
+    else
+        say "done"
+    fi
+}
+
+undo() {
+    # The user may be gone by now; the ALSA part of the undo does not need it.
+    if getent passwd "${TV_USER}" >/dev/null; then
+        find_user
+    else
+        warn "the user ${TV_USER} does not exist, so its sound output file cannot be looked for"
+    fi
+    local file=""
+    [ -z "${tv_home}" ] || file="$(sink_file)"
+    if [ -z "${file}" ]; then
+        :
+    elif [ -e "${file}" ] || [ -L "${file}" ]; then
+        rm -f -- "${file}"
+        rmdir --ignore-fail-on-non-empty -- "$(sink_dir)" "$(dirname "$(sink_dir)")" 2>/dev/null || true
+        say "removed the HDMI sound output definition"
+    else
+        say "no HDMI sound output definition to remove"
+    fi
+    restore_alsa
+    if [ "${warnings}" -gt 0 ]; then
+        say "undone, with ${warnings} warning(s) above"
+    else
+        say "undone"
+    fi
+}
+
+case "${mode}" in
+    apply)
+        require_root
+        apply
+        ;;
+    undo)
+        require_root
+        undo
+        ;;
+esac

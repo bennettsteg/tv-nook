@@ -1,0 +1,21 @@
+#!/bin/bash
+# Package postinst: after unpacking (first install and every upgrade) it hands over to
+# tv-nook-install, which does the real work and is safe to repeat.
+
+set -e
+
+root="${DPKG_ROOT:-}"
+root="${root%/}"
+
+case "${1}" in
+    configure)  # the normal case
+        "${root}/usr/lib/tv-nook/tv-nook-install"
+        ;;
+    abort-upgrade | abort-remove | abort-deconfigure) ;;
+    *)
+        echo "postinst called with unknown argument: ${1}" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

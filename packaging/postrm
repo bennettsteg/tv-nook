@@ -1,0 +1,46 @@
+#!/bin/bash
+# Package postrm: on remove it deletes what TV Nook generated outside the package's files (the
+# browser Policy, the sudoers and polkit rules, the service and seatd drop-ins); on purge it
+# tidies leftovers. Neither touches the `tv` user, its home, the Tiles, or the setup commands' work.
+
+set -e
+
+root="${DPKG_ROOT:-}"
+root="${root%/}"
+
+systemd_running() {
+    [ -d "${root}/run/systemd/system" ]
+}
+
+case "${1}" in
+    remove)  # generated files only; the package's own files are removed by dpkg
+        policy="${root}/etc/brave/policies/managed/tv-nook.json"
+        if [ -e "${policy}" ] || [ -L "${policy}" ]; then
+            rm -f -- "${policy}"
+            echo "tv-nook: deleted the generated browser Policy ${policy##"${root}"}."
+            echo "tv-nook: Brave is no longer restricted to your Tiles' sites."
+        fi
+
+        rm -f -- "${root}/etc/sudoers.d/tv-nook" "${root}/etc/polkit-1/rules.d/50-tv-nook.rules"
+        rm -f -- "${root}/etc/systemd/system/tv-nook.service.d/10-tv-nook.conf"
+        rm -f -- "${root}/etc/systemd/system/seatd.service.d/tv-nook.conf"
+        rmdir --ignore-fail-on-non-empty -- "${root}/etc/systemd/system/tv-nook.service.d" \
+            "${root}/etc/systemd/system/seatd.service.d" 2>/dev/null || true
+        if systemd_running; then
+            systemctl daemon-reload || true
+        fi
+        ;;
+    purge)  # the conffiles themselves are deleted by dpkg; this clears dpkg's leftover copies
+        rm -f -- "${root}"/etc/tv-nook/*.dpkg-old "${root}"/etc/tv-nook/*.dpkg-dist \
+            "${root}"/etc/tv-nook/*.dpkg-new "${root}"/etc/tv-nook/*.dpkg-bak
+        rmdir --ignore-fail-on-non-empty -- "${root}/etc/tv-nook" 2>/dev/null || true
+        echo "tv-nook: purged the TV Nook configuration (the tv user, its home and your Tiles are kept)"
+        ;;
+    upgrade | failed-upgrade | abort-install | abort-upgrade | disappear) ;;
+    *)
+        echo "postrm called with unknown argument: ${1}" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

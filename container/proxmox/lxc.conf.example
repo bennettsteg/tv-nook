@@ -1,0 +1,42 @@
+# TV Nook: lines for the container's config on the PROXMOX HOST.
+#
+# Append these to /etc/pve/lxc/<container id>.conf, then stop and start the container.
+# Run `tv-nook-setup-container --proxmox` inside the container to get this file with the
+# values below filled in (the @NAME@ words), or replace them by hand:
+#
+#   @VIDEO_GID@ @RENDER_GID@ @AUDIO_GID@   the container's gids for video, render and audio
+#                                          (`getent group video render audio` in the container)
+#   @HDMI_CARD@ @HDMI_DEVICE@              sound card and device of the HDMI output (`aplay -l` on the host)
+#   @UDEV_SOURCE@                          where the host's udev folder appears inside the
+#                                          container (no leading slash); the setup command
+#                                          mounts it on /run/udev
+#
+# The card0 and renderD128 names and the sound numbers are for a typical single-GPU machine;
+# check `ls /dev/dri /dev/snd` on the host and edit the lines to match.
+# The `devN:` lines need Proxmox 8.1 or newer. They pass one device node each and set its
+# group inside the container, so an unprivileged container can use it. (Older Proxmox:
+# use lxc.mount.entry lines for the nodes and chown them on the host to the mapped gid.)
+
+# Graphics (the GPU) for Sway and Brave.
+dev0: /dev/dri/card0,gid=@VIDEO_GID@
+dev1: /dev/dri/renderD128,gid=@RENDER_GID@
+
+# HDMI sound: the mixer (for unmute and level) and the playback device.
+dev2: /dev/snd/controlC@HDMI_CARD@,gid=@AUDIO_GID@
+dev3: /dev/snd/pcmC@HDMI_CARD@D@HDMI_DEVICE@p,gid=@AUDIO_GID@
+dev4: /dev/snd/timer,gid=@AUDIO_GID@
+
+# Let the container use these device types (cgroup v2): graphics (226), sound (116) and
+# input (13). Nothing else is opened up.
+lxc.cgroup2.devices.allow: c 226:* rwm
+lxc.cgroup2.devices.allow: c 116:* rwm
+lxc.cgroup2.devices.allow: c 13:* rwm
+
+# Keyboards and the remote: share the host's /dev/input folder. Who may read the event files
+# is set by the udev rule (99-tv-nook-remote.rules.example).
+lxc.mount.entry: /dev/input dev/input none bind,optional,create=dir
+
+# The host's udev database, read-only, shared at a spare place inside the container. The
+# container does not run udev, but the input library needs this data to tell a keyboard
+# from a mouse. `tv-nook-setup-container` bind-mounts it on /run/udev inside the container.
+lxc.mount.entry: /run/udev @UDEV_SOURCE@ none bind,ro,optional,create=dir
