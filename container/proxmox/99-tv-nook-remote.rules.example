@@ -11,10 +11,5 @@
 # (Proxmox's default id mapping). The rule gives the remote's event files to that host group,
 # which the container sees as its `input` group (gid @INPUT_GID@), and lets the group read
 # and write them. The `tv` user is in that group, so it can read the remote.
-#
-# TODO(remote input access): is the numeric group enough for the `tv` user to open
-#   /dev/input/event* through the shared /dev/input folder, or does the container also need
-#   MODE="0666"? Check with `sudo -u tv libinput list-devices` in the container; delete this
-#   TODO once it works (and drop the mode change if it was not needed).
 
 SUBSYSTEM=="input", ATTRS{idVendor}=="@REMOTE_VENDOR_ID@", ATTRS{idProduct}=="@REMOTE_PRODUCT_ID@", GROUP="@HOST_INPUT_GID@", MODE="0660"

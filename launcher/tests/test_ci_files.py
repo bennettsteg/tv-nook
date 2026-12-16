@@ -146,12 +146,13 @@ def scripts_and_code():
 
 def test_only_the_dev_install_script_adds_braves_apt_repository():
     # The package depends on Brave and never adds a repository; neither does CI, the other
-    # scripts or the Python code. Tests that mention the address are the only exception.
+    # scripts or the Python code. Tests that mention the address are the only exception, and the
+    # development Dockerfile: it builds a throwaway test image and never touches a real machine.
     adders = re.compile(r"sources\.list|brave-browser-apt-release|brave-browser-archive-keyring")
     offenders = []
     for path in scripts_and_code():
         relative = path.relative_to(REPO).as_posix()
-        if relative in {"install.sh", "launcher/tests/test_install_script.py"}:
+        if relative in {"install.sh", "launcher/tests/test_install_script.py", "dev/Dockerfile"}:
             continue
         if relative == "launcher/tests/test_ci_files.py":
             continue

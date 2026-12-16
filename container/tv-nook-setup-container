@@ -16,10 +16,6 @@
 # is separate (tv-nook-setup-hardware). The container has no udev, so the host shares its udev folder
 # and this command bind-mounts it on /run/udev through fstab, because systemd mounts its own tmpfs
 # on /run.
-#
-# TODO(udev mount in lxc): is a bind mount from fstab (host folder shared at --udev-source) the
-#   right way to get /run/udev inside the container? systemd mounts its own tmpfs on /run, which
-#   may hide a mount placed on /run/udev directly. Verify on the LXC, then delete this TODO.
 
 set -euo pipefail
 

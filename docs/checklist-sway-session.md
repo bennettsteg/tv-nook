@@ -14,8 +14,12 @@ copy `launcher/scripts/tv-nook-respawn` to `/usr/lib/tv-nook/tv-nook-respawn` an
 3. `sway --validate --config config/sway.conf` (`sway -C -c ...`) prints no error. If your Sway
    is too old for `--validate`, start Sway with the file and confirm no red error bar appears.
 4. **Fullscreen and cursor.** The Launcher fills the screen with no border or bar. Open `foot`
-   with `Super+Return`: it is fullscreen too. Leave the mouse alone for 3 seconds: the pointer
-   disappears; move it: it comes back.
+   with `Super+Return`: it is fullscreen too. Open an App: it also fills the screen, with no blue
+   frame and no title bar on any side. Press Home: the Launcher is back with no frame and no
+   title bar either. (`swaymsg -t get_tree | grep -E '"app_id"|"fullscreen_mode"|"border"'`
+   should show `"border": "none"` for every window, and `"fullscreen_mode": 1` for the App.
+   `dev/sway-test.sh` runs this whole step in Docker without the real machine.)
+   Leave the mouse alone for 3 seconds: the pointer disappears; move it: it comes back.
 5. **Wallpaper.** The wallpaper gradient is visible behind and between the Tiles (the Launcher is
    see-through, so the Tiles do not sit on a flat colour).
 6. **Respawn.** Find the Launcher with `pgrep -f tvnook.launcher` and `kill -9` it. Within about

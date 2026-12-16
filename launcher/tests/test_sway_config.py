@@ -55,6 +55,15 @@ def test_every_window_is_forced_fullscreen_wayland_and_xwayland():
     assert 'for_window [class=".*"] fullscreen enable' in commands()
 
 
+def test_no_window_ever_gets_a_title_bar_or_a_border():
+    found = commands()
+
+    # Sway's default is a blue title bar and frame; these keep them off even if the
+    # fullscreen rules above do not match a window.
+    assert "default_border none" in found
+    assert "default_floating_border none" in found
+
+
 def test_the_idle_cursor_hides_after_a_few_seconds_on_every_seat():
     (rule,) = [c for c in commands() if " hide_cursor " in c]
 
