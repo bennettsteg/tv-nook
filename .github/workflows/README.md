@@ -1,10 +1,10 @@
-# .github
+# .github/workflows
 
-GitHub reads this folder, so the CI configuration has to live here.
+GitHub reads this folder, so the CI configuration has to live here. (This file is not in `.github/` itself on purpose: GitHub shows a `README.md` there as the project's front page, ahead of the root one.)
 
 | File | What it is |
 | --- | --- |
-| `workflows/ci.yml` | The CI workflow, below. |
+| `ci.yml` | The CI workflow, below. |
 
 ## What CI does
 

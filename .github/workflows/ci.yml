@@ -1,4 +1,4 @@
-# CI for TV Nook. What each step does, and how to run it by hand, is in .github/README.md.
+# CI for TV Nook. What each step does, and how to run it by hand, is in .github/workflows/README.md.
 name: CI
 
 on:

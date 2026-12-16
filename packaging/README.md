@@ -215,7 +215,7 @@ The root `install.sh` is not a second implementation of these steps: it runs `bu
 and `apt-get install` on the result, so `tv-nook-install` (through `postinst`) does the same work
 as for a released package. It is the only thing that adds Brave's apt repository, after printing
 what it adds and asking; the package never does (a test fails if any other file mentions the
-repository). A `v<version>` tag builds the release `.deb` in CI (`.github/README.md`).
+repository). A `v<version>` tag builds the release `.deb` in CI (`.github/workflows/README.md`).
 
 ## Open question (one TODO, one place)
 
