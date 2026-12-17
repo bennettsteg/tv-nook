@@ -1,6 +1,6 @@
 [project]
 name = "tv-nook"
-version = "0.1.3"
+version = "0.1.4"
 description = "Browser-only TV appliance: a Launcher of Tiles that open as fullscreen Brave Apps."
 license = { text = "MIT" }
 requires-python = ">=3.10"
