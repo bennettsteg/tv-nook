@@ -42,7 +42,11 @@ from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
 CSS = (
     """
-window { background: rgba(16, 21, 27, 0.6); color: #f2f2f2; }
+/* Opaque on purpose. Sway draws a fullscreen window over plain black and a non-fullscreen one over
+   the wallpaper, and it takes the Launcher out of fullscreen once an App has opened. A see-through
+   background therefore looked dark after boot and bluer after Home. #0a0d10 is the old 60% tint
+   over black, the look after boot. */
+window { background: #0a0d10; color: #f2f2f2; }
 .cell { border: 6px solid transparent; border-radius: 20px; padding: 14px; margin: 8px; }
 .cell.selected { border-color: #ffffff; background: #1f2933; }
 .square { min-width: 200px; min-height: 200px; border-radius: 28px; }

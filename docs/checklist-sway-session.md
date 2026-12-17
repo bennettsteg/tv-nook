@@ -20,8 +20,9 @@ copy `launcher/scripts/tv-nook-respawn` to `/usr/lib/tv-nook/tv-nook-respawn` an
    should show `"border": "none"` for every window, and `"fullscreen_mode": 1` for the App.
    `dev/sway-test.sh` runs this whole step in Docker without the real machine.)
    Leave the mouse alone for 3 seconds: the pointer disappears; move it: it comes back.
-5. **Wallpaper.** The wallpaper gradient is visible behind and between the Tiles (the Launcher is
-   see-through, so the Tiles do not sit on a flat colour).
+5. **Launcher background.** The Launcher's background is the same flat dark colour after boot and
+   after opening an App and pressing Home (no bluer shade the second time). The wallpaper is
+   behind the Launcher, so it is only seen where no Launcher is open.
 6. **Respawn.** Find the Launcher with `pgrep -f tvnook.launcher` and `kill -9` it. Within about
    2 seconds the Launcher is back. Do the same with the watcher (`pgrep -f tvnook.sway`).
 7. **Home.** Open an App. Press `XF86HomePage` (or `Super+Escape`): the Launcher is shown and the
