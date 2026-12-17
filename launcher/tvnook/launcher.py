@@ -40,9 +40,15 @@ from tvnook.sway import LAUNCHER_APP_ID  # noqa: E402
 from tvnook.tile_editor import TileEditor  # noqa: E402
 from tvnook.tiles import TilesError, TilesStore  # noqa: E402
 
+VOLUME_POLL_MS = 500  # how often the open Sound page checks the system volume
+
 CSS = (
     """
-window { background: rgba(16, 21, 27, 0.6); color: #f2f2f2; }
+/* Opaque on purpose. Sway draws a fullscreen window over plain black and a non-fullscreen one over
+   the wallpaper, and it takes the Launcher out of fullscreen once an App has opened. A see-through
+   background therefore looked dark after boot and bluer after Home. #0a0d10 is the old 60% tint
+   over black, the look after boot. */
+window { background: #0a0d10; color: #f2f2f2; }
 .cell { border: 6px solid transparent; border-radius: 20px; padding: 14px; margin: 8px; }
 .cell.selected { border-color: #ffffff; background: #1f2933; }
 .square { min-width: 200px; min-height: 200px; border-radius: 28px; }
@@ -121,6 +127,10 @@ class LauncherWindow(Gtk.ApplicationWindow):
         self.cells = []
         # Its own worker (not the model's), so a long icon search never makes the grid ignore keys.
         self._icon_worker = Background(GLib.idle_add)
+        # The open Sound page follows the system volume (the remote's volume keys change it from
+        # Sway). Its own worker, so a slow `wpctl` never makes the window ignore keys either.
+        self._volume_worker = Background(GLib.idle_add)
+        GLib.timeout_add(VOLUME_POLL_MS, self._poll_volume)
         self.grid = Gtk.Grid(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self._fill_grid()
 
@@ -164,6 +174,20 @@ class LauncherWindow(Gtk.ApplicationWindow):
         model.background.on_idle = self.refresh
         self.refresh()
         self.fullscreen()
+
+    def _poll_volume(self):
+        """Timer: while the Sound page shows, read the system volume off the main loop."""
+        settings = self.model.settings
+        if settings is not None and settings.on_sound_page and not self._volume_worker.busy:
+            generation = settings.sound_generation
+            self._volume_worker.start(
+                settings.read_volume, lambda volume: self._show_volume(volume, generation)
+            )
+        return GLib.SOURCE_CONTINUE  # keep the timer running
+
+    def _show_volume(self, volume, generation):
+        if self.model.settings.show_volume(volume, generation):
+            self.refresh()
 
     def load_missing_icons(self):
         """Fetch the icons the Tiles lack in the background and redraw the grid if any came."""

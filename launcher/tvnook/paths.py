@@ -17,8 +17,12 @@ BASE_POLICY_FILE = "/usr/share/tv-nook/policy-base.json"
 # The Policy Brave actually reads (base + Allowlist + Shields); only the helper writes it.
 GENERATED_POLICY_FILE = "/etc/brave/policies/managed/tv-nook.json"
 
-# The one command the sudoers rule lets `tv` run (data/sudoers/tv-nook).
+# The Policy helper, one of the two commands the sudoers rule lets `tv` run (data/sudoers/tv-nook).
 HELPER_FILE = "/usr/lib/tv-nook/tv-nook-policy-helper"
 
 # The loop that restarts the Launcher and the one-App watcher if they end.
 RESPAWN_FILE = "/usr/lib/tv-nook/tv-nook-respawn"
+
+# The second command the sudoers rule lets `tv` run: downloads the latest release and installs it
+# (ADR-0004). Like the Policy helper it takes no arguments.
+UPDATE_FILE = "/usr/lib/tv-nook/tv-nook-update"

@@ -81,8 +81,7 @@ def test_the_root_readme_shows_the_one_line_install_and_the_hardware_steps():
     assert "container/" in readme
 
 
-def test_the_hardware_checklist_is_in_place_and_the_command_explains_itself():
-    assert (REPO / "docs" / "checklist-hardware-setup.md").is_file()
+def test_the_hardware_command_is_in_the_readme_and_explains_itself():
     assert "tv-nook-setup-hardware" in text(REPO / "README.md")
     # What used to be a folder README is now the command's own header comment.
     assert "--undo" in text(SCRIPT).split("set -")[0]

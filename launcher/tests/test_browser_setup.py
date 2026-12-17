@@ -12,7 +12,7 @@ import pytest
 from tvnook.browser import Browser, BrowserError
 from tvnook.config import Config
 from tvnook.fake_runner import FakeRunner
-from tvnook.widevine import WIDEVINE_SETTINGS_URL
+from tvnook.widevine import SETUP_APP_ID, WIDEVINE_SETTINGS_URL
 
 DATA = "/home/tv/.config/tv-nook/browser"
 PS = ["ps", "-eo", "pid=,args="]
@@ -23,6 +23,9 @@ SETUP_LAUNCH = [
     "--profile-directory=_setup",
     "--kiosk",
     "--app=brave://settings/extensions",
+    # Brave gives a brave:// page the plain window id "brave-browser", which the one-App watcher
+    # cannot tell from a stray window and closes (seen on the real machine): --class names it.
+    "--class=tv-nook-setup",
 ]
 
 
@@ -32,6 +35,19 @@ def make(fake, **config):
 
 def test_the_widevine_page_is_the_browsers_extensions_settings():
     assert WIDEVINE_SETTINGS_URL == "brave://settings/extensions"
+
+
+def test_the_setup_window_class_is_the_id_the_watcher_looks_for():
+    assert SETUP_APP_ID == "tv-nook-setup"
+    assert f"--class={SETUP_APP_ID}" in SETUP_LAUNCH
+
+
+def test_a_tiles_app_gets_no_window_class_of_its_own():
+    fake = FakeRunner()
+
+    make(fake).launch("netflix", "https://www.netflix.com/")
+
+    assert not [arg for arg in fake.calls[-1] if arg.startswith("--class")]
 
 
 def test_launch_setup_opens_the_widevine_page_in_its_own_profile():
@@ -66,7 +82,7 @@ def test_extra_flags_are_added_like_for_a_tile_and_a_sandbox_flag_is_refused():
     make(fake, brave_extra_flags=["--enable-features=VaapiVideoDecoder"]).launch_setup(
         WIDEVINE_SETTINGS_URL
     )
-    assert fake.calls[-1] == [*SETUP_LAUNCH, "--enable-features=VaapiVideoDecoder"]
+    assert fake.calls[-1] == [*SETUP_LAUNCH, "--enable-features=VaapiVideoDecoder"]  # after --class
 
     fake = FakeRunner()
     with pytest.raises(BrowserError, match="sandbox"):

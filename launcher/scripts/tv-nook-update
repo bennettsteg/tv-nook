@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -I
+# The root update helper. Installed as /usr/lib/tv-nook/tv-nook-update.
+# All the logic is in tvnook/update_helper.py; this file only starts it. -I (isolated mode) makes
+# Python ignore PYTHON* environment variables and the current folder, because this runs as root.
+# For a try without root, `python -m tvnook.update_helper` runs the same code (it will fail at the
+# first root-only step).
+import sys
+
+from tvnook.update_helper import main
+
+sys.exit(main())

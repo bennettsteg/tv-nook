@@ -11,3 +11,7 @@ The five default triage labels are used as-is (`needs-triage`, `needs-info`, `re
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Documentation
+
+Do not generate new documentation in `docs/` (checklists, ADRs, guides, notes) without asking first. Setup details belong in `README.md` and stay short, because setup should be simple.

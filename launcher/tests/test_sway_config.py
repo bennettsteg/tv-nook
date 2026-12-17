@@ -3,7 +3,8 @@
 We cannot run Sway on plain Windows, so the seam is the file itself: it is read the way
 Sway reads it (one command per line, `set $name value` variables expanded, comments and
 blank lines ignored) and the tests check the promises the ticket makes about the session.
-Whether Sway really does what the lines say is the manual checklist's job.
+Whether Sway really does what the lines say is checked on the real machine (dev/sway-test.sh runs
+the real config headless in Docker).
 """
 
 import re

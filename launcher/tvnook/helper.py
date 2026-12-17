@@ -1,9 +1,10 @@
-"""The root Policy helper (ADR-0003): the one privileged operation TV Nook has.
+"""The root Policy helper (ADR-0003): one of the two privileged operations TV Nook has.
 
-Run by `tv` through sudo, it takes no arguments, reads only the fixed Tiles file and writes the
-one generated Policy file. It refuses symlinks and non-regular or oversized files, re-validates
-every URL itself and writes atomically, so a failure leaves the previous Policy untouched. Because
-it runs as root, the package lives in a root-owned folder and the script starts Python with `-I`.
+Run by `tv` through sudo (the other root helper is the update helper, ADR-0004), it takes no
+arguments, reads only the fixed Tiles file and writes the one generated Policy file. It refuses
+symlinks and non-regular or oversized files, re-validates every URL itself and writes atomically,
+so a failure leaves the previous Policy untouched. Because it runs as root, the package lives in a
+root-owned folder and the script starts Python with `-I`.
 """
 
 import json

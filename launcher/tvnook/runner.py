@@ -48,8 +48,8 @@ def check_args(args):
         raise TypeError("every argument must be a string")
 
 
-def run(args, *, timeout=None, background=False):
-    """Run `args` (a list) and return a Result.
+def run(args, *, timeout=None, background=False, env=None):
+    """Run `args` (a list) and return a Result. `env` replaces the environment (default: inherit).
 
     Waits and captures output, unless `background=True`: then it starts the command on its own
     and returns at once (how an App is launched).
@@ -66,7 +66,7 @@ def run(args, *, timeout=None, background=False):
             )
             return Result(0)
         done = subprocess.run(
-            list(args), capture_output=True, text=True, timeout=timeout, check=False
+            list(args), capture_output=True, text=True, timeout=timeout, check=False, env=env
         )
     except FileNotFoundError:
         return Result(NOT_FOUND, "", f"{args[0]}: command not found")

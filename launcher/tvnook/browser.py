@@ -21,6 +21,7 @@ from typing import NamedTuple
 from tvnook import runner
 from tvnook.runner import ActionError
 from tvnook.tiles import ID_PATTERN
+from tvnook.widevine import SETUP_APP_ID
 
 BRAVE = "brave-browser"
 PS = ["ps", "-eo", "pid=,args="]  # every process: pid and its arguments
@@ -96,13 +97,13 @@ class Browser:
         """
         if not SETUP_URL.fullmatch(url):
             raise BrowserError("Only the browser's own settings pages can be opened here.")
-        return self._command(SETUP_PROFILE, url)
+        return self._command(SETUP_PROFILE, url, app_id=SETUP_APP_ID)
 
     def launch_setup(self, url):
         """Open one of the browser's own pages as the App (the same way as `launch`)."""
         self._start(self.setup_command(url))
 
-    def _command(self, profile, url):
+    def _command(self, profile, url, *, app_id=None):
         extra = list(self.config.brave_extra_flags)
         if any("sandbox" in flag.lower() for flag in extra):  # the sandbox always stays on
             raise BrowserError("The Brave sandbox must stay on: remove it from the extra flags.")
@@ -116,6 +117,9 @@ class Browser:
             # one, which Sway then tiles next to the Launcher.
             "--kiosk",
             f"--app={url}",  # a window with no tabs or address bar
+            *(
+                [f"--class={app_id}"] if app_id else []
+            ),  # the window's Sway app id (see widevine.py)
             *extra,
         ]
 

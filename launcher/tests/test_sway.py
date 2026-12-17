@@ -11,6 +11,7 @@ import pytest
 from sway_tree import DEBUG_TERMINAL, GET_TREE, LAUNCHER, NETFLIX, POPUP, YOUTUBE, tree, win
 from tvnook.fake_runner import FakeRunner
 from tvnook.sway import Sway, SwayError, main
+from tvnook.widevine import SETUP_APP_ID
 
 
 @pytest.fixture
@@ -158,8 +159,9 @@ def test_a_local_service_tile_matches_on_its_host_without_the_port(fake):
 
 
 def test_the_browser_setup_window_counts_as_the_app_and_is_left_alone(fake):
-    # Settings > Browser setup opens brave://settings/extensions as the App (widevine.py).
-    sway = sway_with(fake, win(10, LAUNCHER), win(11, "brave-settings__extensions-_setup"))
+    # Settings > Browser setup opens brave://settings/extensions (widevine.py). Brave names that
+    # window by --class; without it Brave says "brave-browser" and the window was closed at once.
+    sway = sway_with(fake, win(10, LAUNCHER), win(11, SETUP_APP_ID))
 
     closed = sway.enforce_one_app(TILES)
 
@@ -167,18 +169,28 @@ def test_the_browser_setup_window_counts_as_the_app_and_is_left_alone(fake):
     assert fake.calls == [GET_TREE]
 
 
-def test_the_setup_window_is_still_only_one_app_and_a_lookalike_host_is_closed(fake):
+def test_a_plain_brave_window_is_still_a_stray_and_is_closed(fake):
+    # "brave-browser" is what a normal browser window (a popup, a tab) is called, not the setup one.
+    sway = sway_with(fake, win(10, LAUNCHER), win(11, "brave-browser"))
+
+    sway.enforce_one_app(TILES)
+
+    assert fake.calls == [GET_TREE, kill(11)]
+
+
+def test_the_setup_window_is_still_only_one_app_and_a_lookalike_is_closed(fake):
     sway = sway_with(
         fake,
         win(10, LAUNCHER),
-        win(11, "brave-settings__extensions-_setup"),
+        win(11, SETUP_APP_ID),
         win(15, NETFLIX),
         win(12, "brave-settings.evil.example__-netflix"),
+        win(13, SETUP_APP_ID + "-two"),
     )
 
     sway.enforce_one_app(TILES)
 
-    assert fake.calls == [GET_TREE, kill(15), kill(12)]
+    assert fake.calls == [GET_TREE, kill(15), kill(12), kill(13)]
 
 
 SUBSCRIBE = ["swaymsg", "-t", "subscribe", '["window"]']

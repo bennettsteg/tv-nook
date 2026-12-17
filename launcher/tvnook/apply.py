@@ -1,8 +1,8 @@
 """Lets the Launcher (running as `tv`) ask for the browser Policy to be rebuilt.
 
 `sudo_policy_step(run)` returns the step a TilesStore calls after saving: it runs exactly
-`sudo -n /usr/lib/tv-nook/tv-nook-policy-helper`, the one command the sudoers rule allows. `run`
-is passed in, not imported, so tests can hand in a stand-in.
+`sudo -n /usr/lib/tv-nook/tv-nook-policy-helper`, one of the two commands the sudoers rule
+allows. `run` is passed in, not imported, so tests can hand in a stand-in.
 """
 
 from tvnook.helper import PolicyError
