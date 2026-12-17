@@ -226,8 +226,8 @@ check "puts the Python package in a root-owned folder" \
     bash -c "dpkg-deb -c '${deb}' | grep 'root/root.*usr/lib/python3/dist-packages/tvnook/helper.py' >/dev/null"
 check_not "does not ship the test double" \
     bash -c "dpkg-deb -c '${deb}' | grep fake_runner >/dev/null"
-check "the helper and the respawn loop are executable" \
-    bash -c "dpkg-deb -c '${deb}' | grep -E '^-rwxr-xr-x root/root .*usr/lib/tv-nook/tv-nook-(policy-helper|respawn)' | wc -l | grep -qx 2"
+check "the two root helpers and the respawn loop are executable" \
+    bash -c "dpkg-deb -c '${deb}' | grep -E '^-rwxr-xr-x root/root .*usr/lib/tv-nook/tv-nook-(policy-helper|update|respawn)' | wc -l | grep -qx 3"
 
 echo "# install refuses without Brave"
 fresh
@@ -258,8 +258,8 @@ check "puts the new user in the device groups that exist" logged "useradd --crea
 check "enables lingering for tv" test -e "${root}/var/lib/systemd/linger/tv"
 check "installs the service and enables it" bash -c "test -f '${root}/usr/lib/systemd/system/tv-nook.service' && grep -q 'systemctl enable tv-nook.service' '${state}/log'"
 check "does not start the service" bash -c "! grep -q 'systemctl start' '${state}/log'"
-check "installs the sudoers rule for tv: no arguments, mode 0440" \
-    bash -c "[ \"\$(cat '${root}/etc/sudoers.d/tv-nook' | grep -v '^#')\" = 'tv ALL=(root) NOPASSWD: /usr/lib/tv-nook/tv-nook-policy-helper \"\"' ] && [ \"\$(stat -c %a '${root}/etc/sudoers.d/tv-nook')\" = 440 ]"
+check "installs the sudoers rules for tv: the two helpers, no arguments, mode 0440" \
+    bash -c "grep -v '^#' '${root}/etc/sudoers.d/tv-nook' | paste -sd '|' | grep -qxF 'tv ALL=(root) NOPASSWD: /usr/lib/tv-nook/tv-nook-policy-helper \"\"|tv ALL=(root) NOPASSWD: /usr/lib/tv-nook/tv-nook-update \"\"' && [ \"\$(stat -c %a '${root}/etc/sudoers.d/tv-nook')\" = 440 ]"
 check "checks the sudoers rule with visudo before installing it" logged "visudo -c -f"
 check "installs the polkit rule" in_file "${root}/etc/polkit-1/rules.d/50-tv-nook.rules" 'subject.user == "tv"'
 check "makes the data folder writable by tv, with an icons folder" \
@@ -270,7 +270,7 @@ check "bare metal: logind, a login session and the TTY" bash -c "grep -q 'LIBSEA
 check "bare metal: no seatd drop-in" test ! -e "${root}/etc/systemd/system/seatd.service.d/tv-nook.conf"
 check "the service waits for the user's runtime directory" bash -c "grep -q 'Requires=user-runtime-dir@1000.service' '${service_dropin}' && grep -q 'After=user-runtime-dir@1000.service' '${service_dropin}'"
 check "runs Sway as tv" in_file "${service_dropin}" "User=tv"
-check "the shipped files are in place" bash -c "cd '${root}' && test -x usr/lib/tv-nook/tv-nook-policy-helper && test -x usr/lib/tv-nook/tv-nook-respawn && test -f usr/share/tv-nook/policy-base.json && test -f usr/share/tv-nook/wallpaper.png && test -f etc/tv-nook/sway.conf && test -f etc/tv-nook/tv-nook.conf && test -f usr/lib/python3/dist-packages/tvnook/launcher.py"
+check "the shipped files are in place" bash -c "cd '${root}' && test -x usr/lib/tv-nook/tv-nook-policy-helper && test -x usr/lib/tv-nook/tv-nook-update && test -x usr/lib/tv-nook/tv-nook-respawn && test -f usr/share/tv-nook/policy-base.json && test -f usr/share/tv-nook/wallpaper.png && test -f etc/tv-nook/sway.conf && test -f etc/tv-nook/tv-nook.conf && test -f usr/lib/python3/dist-packages/tvnook/launcher.py"
 check "ships the hardware setup command, the container setup command and the Proxmox examples" bash -c "cd '${root}' && test -x usr/sbin/tv-nook-setup-hardware && test -x usr/sbin/tv-nook-setup-container && test -f usr/share/tv-nook/container/proxmox/lxc.conf.example && test -f usr/share/tv-nook/container/proxmox/99-tv-nook-remote.rules.example"
 check "installing never runs the hardware setup (no mount, no amixer, no alsactl, no fstab)" bash -c "! grep -qE '^(mount|umount|amixer|alsactl) ' '${state}/log' && test ! -e '${root}/etc/fstab' && test ! -e '${root}/var/lib/tv-nook/hardware-setup'"
 check "never calls the network" bash -c "! grep -qE '^(curl|wget|apt|apt-get|pip|pip3) ' '${state}/log'"
@@ -356,7 +356,7 @@ installed >/dev/null
 set_conf TV_USER "kiosk"
 run_install_script >/dev/null
 check "creates that user" bash -c "grep -q '^kiosk:' '${state}/passwd'"
-check "the sudoers rule names that user" bash -c "grep -q '^kiosk ALL=(root) NOPASSWD: /usr/lib/tv-nook/tv-nook-policy-helper \"\"\$' '${root}/etc/sudoers.d/tv-nook' && ! grep -q '^tv ' '${root}/etc/sudoers.d/tv-nook'"
+check "the sudoers rules name that user" bash -c "grep -q '^kiosk ALL=(root) NOPASSWD: /usr/lib/tv-nook/tv-nook-policy-helper \"\"\$' '${root}/etc/sudoers.d/tv-nook' && grep -q '^kiosk ALL=(root) NOPASSWD: /usr/lib/tv-nook/tv-nook-update \"\"\$' '${root}/etc/sudoers.d/tv-nook' && ! grep -q '^tv ' '${root}/etc/sudoers.d/tv-nook'"
 check "the polkit rule names that user" bash -c "grep -q 'subject.user == \"kiosk\"' '${root}/etc/polkit-1/rules.d/50-tv-nook.rules' && ! grep -q 'subject.user == \"tv\"' '${root}/etc/polkit-1/rules.d/50-tv-nook.rules'"
 
 echo "# a bad value in the config file"

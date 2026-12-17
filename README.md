@@ -12,7 +12,7 @@ header comment or module docstring), so it cannot drift from the code.
 | `data/` | Static data files the package installs: the base Policy (its settings are explained in `launcher/tvnook/policy.py`), the sudoers and polkit rules and the wallpaper. |
 | `container/` | Everything that only a container (an unprivileged Proxmox LXC) needs: its one-time setup command, the Proxmox host examples (with the numbered steps in `container/proxmox/lxc.conf.example`) and their checklist. Not needed on a mini PC or a virtual machine. |
 | `packaging/` | The single `.deb`: control file, systemd service, install script, install/removal hooks, the one-time hardware (sound) setup command, the build script (its header lists where every file ends up) and the package test. |
-| `docs/` | Decisions (`adr/`: why Home closes the App, the shared browser data directory, the generated Policy with a root helper), agent settings (`agents/`) and the manual checklists, one per feature, for what only a real machine can check. |
+| `docs/` | Decisions (`adr/`: why Home closes the App, the shared browser data directory, the generated Policy with a root helper, Update from Settings with a second root helper), agent settings (`agents/`) and the manual checklists, one per feature, for what only a real machine can check. |
 | `GLOSSARY.md` | The project vocabulary: Tile, Preset, App, Launcher, Home, Allowlist and so on. |
 | `CLAUDE.md` | Pointers for AI agents working on the repo. |
 | `pyproject.toml` | Package metadata, dependencies, and pytest and ruff configuration. |
@@ -38,9 +38,18 @@ curl -fsSL https://github.com/bennettsteg/tv-nook/releases/latest/download/insta
 If Brave is not already available to apt, the script shows exactly what it would add (Brave's
 signing key and one apt source that trusts only that key) and asks first; add `--yes` to skip the
 question. Brave then gets its security updates from Brave's repository, not from TV Nook. The
-package itself downloads nothing (only `install.sh --release` downloads, and only the `.deb`).
+package itself downloads nothing (only `install.sh --release` and the Settings Update row download, and only the `.deb`).
 How the package is built and what it does on install, upgrade, removal and purge is written at
 the top of `packaging/build-deb.sh`, `packaging/tv-nook-install` and `packaging/postrm`.
+
+## Updating
+
+On the machine, open **Settings > Update**, answer the "Are you sure?" question with Yes and wait. It
+downloads the latest release; if it is newer than the installed one it installs it and restarts the
+screen on the new version (an open App is closed), and if not it says TV Nook is up to date. Your
+Tiles, logins and edited `/etc/tv-nook` files are kept. It needs internet, and the root helper behind
+it is explained in `docs/adr/0004-update-from-settings-with-a-second-root-helper.md`. Running the
+install command again does the same from a terminal.
 
 ## Hardware setup (one time)
 

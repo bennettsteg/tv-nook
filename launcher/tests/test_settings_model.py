@@ -13,6 +13,7 @@ from pipewire_dump import HDMI, PW_DUMP, SPEAKERS, dump, sink
 from tvnook.fake_runner import FakeRunner
 from tvnook.settings_model import SettingsModel
 from tvnook.sound import Sound
+from tvnook.update import Outcome, UpdateError
 
 SINK = "@DEFAULT_AUDIO_SINK@"
 GET_VOLUME = ["wpctl", "get-volume", SINK]
@@ -382,3 +383,129 @@ def test_a_failed_volume_read_is_ignored_without_a_message():
     assert not model.show_volume(reading, model.sound_generation)
     assert model.message == ""
     assert values(model)["Volume"] == "50%"
+
+
+# --- the Update row -----------------------------------------------------------------------
+# One row on the menu, then the same "Are you sure?" step as Power (the highlight starts on "No").
+# The update itself runs on the background worker (a download and an install take minutes).
+
+
+class FakeUpdate:
+    """Stands in for update.Update: answers with an Outcome, or raises, and counts the runs."""
+
+    def __init__(self, outcome=None, error=None):
+        self.outcome = outcome or Outcome(updated=False, version="0.1.3")
+        self.error = error
+        self.runs = 0
+
+    def run(self):
+        self.runs += 1
+        if self.error:
+            raise UpdateError(self.error)
+        return self.outcome
+
+
+def make_update(**kwargs):
+    update = FakeUpdate(**kwargs)
+    model = SettingsModel(Sound(run=FakeRunner().run), update=update)
+    model.open()
+    return model, update
+
+
+def test_the_menu_offers_update_only_when_there_is_an_updater():
+    model, _ = make_update()
+
+    assert labels(model) == ["Sound", "Update", "Back"]
+    assert labels(make()[0]) == ["Sound", "Back"]
+
+
+def test_update_asks_are_you_sure_first_with_no_highlighted_and_runs_nothing():
+    model, update = make_update()
+
+    press(model, "Down", "Return")
+
+    assert model.title == "Are you sure?"
+    assert labels(model) == ["No, go back", "Yes, update"]
+    assert model.selected == 0
+    assert update.runs == 0
+
+
+def test_no_goes_back_to_the_menu_without_updating():
+    model, update = make_update()
+    press(model, "Down", "Return")
+
+    press(model, "Return")  # the highlighted "No, go back"
+
+    assert model.title == "Settings"
+    assert update.runs == 0
+
+
+def test_escape_on_the_question_goes_back_without_updating():
+    model, update = make_update()
+    press(model, "Down", "Return")
+
+    press(model, "Escape")
+
+    assert model.title == "Settings"
+    assert update.runs == 0
+
+
+def test_yes_updates_and_says_there_is_nothing_new_when_already_latest():
+    model, update = make_update(outcome=Outcome(updated=False, version="0.1.3"))
+    press(model, "Down", "Return", "Down", "Return")
+
+    assert update.runs == 1
+    assert model.title == "Settings"
+    assert model.message == "TV Nook is up to date (0.1.3)."
+
+
+def test_yes_reports_the_new_version_after_an_install():
+    model, _ = make_update(outcome=Outcome(updated=True, version="0.1.4"))
+    press(model, "Down", "Return", "Down", "Return")
+
+    assert model.message == "Updated to 0.1.4."
+
+
+def test_a_failed_update_shows_why_on_the_menu():
+    model, _ = make_update(error="Cannot download the latest release: no route")
+    press(model, "Down", "Return", "Down", "Return")
+
+    assert model.title == "Settings"
+    assert model.message == "Cannot download the latest release: no route"
+
+
+class Deferred:
+    """A background worker that holds the job until the test lets it finish."""
+
+    def __init__(self):
+        self.busy = False
+        self.job = None
+
+    def start(self, work, done):
+        self.busy = True
+        self.job = (work, done)
+        return True
+
+    def finish(self):
+        work, done = self.job
+        self.busy = False
+        done(work())
+
+
+def test_while_updating_the_menu_says_so_and_ignores_keys_until_it_ends():
+    update = FakeUpdate(outcome=Outcome(updated=False, version="0.1.3"))
+    worker = Deferred()
+    model = SettingsModel(Sound(run=FakeRunner().run), update=update, background=worker)
+    model.open()
+
+    press(model, "Down", "Return", "Down", "Return")
+
+    assert model.message.startswith("Updating TV Nook")
+    assert update.runs == 0  # not run on the main loop; the worker has it
+    press(model, "Up", "Return")  # busy: nothing moves, nothing opens
+    assert model.selected == 1 and model.title == "Settings"
+
+    worker.finish()
+
+    assert update.runs == 1
+    assert model.message == "TV Nook is up to date (0.1.3)."

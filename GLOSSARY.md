@@ -28,6 +28,10 @@ _Avoid_: Home screen (when meaning the program), dashboard, menu
 The state where only the Launcher is showing, and the action (key) that gets you there by closing the running App.
 _Avoid_: Back, minimise, background
 
+**Update**:
+The Settings row that downloads the latest TV Nook release, installs it and restarts the session if it is newer, after an "Are you sure?" step. Done by the root update helper.
+_Avoid_: Upgrade, self-update, OTA
+
 **Setup Profile**:
 The one Profile that belongs to no Tile, named `_setup` (a name no Tile id can have). Browser setup opens the browser's own settings page in it, once, to switch Widevine on for the shared browser data directory.
 _Avoid_: Setup Tile, admin Profile

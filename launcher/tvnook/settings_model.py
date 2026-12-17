@@ -15,6 +15,7 @@ from tvnook.container import in_container
 from tvnook.power import Power
 from tvnook.runner import ActionError
 from tvnook.sound import Sound
+from tvnook.update import Update
 from tvnook.widevine import WIDEVINE_SETTINGS_URL
 from tvnook.wifi import Wifi
 
@@ -24,6 +25,10 @@ WIFI_HINT = "Up/Down: move     Enter: connect     Escape: back"
 PASSWORD_HINT = "Type the password     Enter: connect     Escape: cancel"
 POWER_HINT = "Up/Down: move     Enter: choose     Escape: back"
 CONFIRM_HINT = "Enter on Yes does it now     Escape: go back"
+UPDATE_HINT = (
+    "Enter on Yes downloads the latest release and installs it; the screen restarts if there "
+    "is a new version     Escape: go back"
+)
 
 BACK_KEYS = ("Escape", "BackSpace")  # one level back: page -> menu -> Launcher
 ENTER_KEYS = ("Return", "KP_Enter")
@@ -40,18 +45,26 @@ def make_settings(browser, *, run=runner.run, background=None):
     """The SettingsModel for this machine: Wi-Fi only on bare metal, the rest everywhere."""
     wifi = None if in_container(run) else Wifi(run=run)
     return SettingsModel(
-        Sound(run=run), wifi=wifi, power=Power(run=run), browser=browser, background=background
+        Sound(run=run),
+        wifi=wifi,
+        power=Power(run=run),
+        browser=browser,
+        update=Update(run=run),
+        background=background,
     )
 
 
 class SettingsModel:
-    def __init__(self, sound=None, *, wifi=None, power=None, browser=None, background=None):
+    def __init__(
+        self, sound=None, *, wifi=None, power=None, browser=None, update=None, background=None
+    ):
         # The Wi-Fi connect (up to a minute) runs here; the default runs it at once.
         self.background = background or Background()
         self.sound = sound or Sound()
         self.wifi = wifi
         self.power = power
         self.browser = browser
+        self.update = update
         self.is_open = False  # whether Settings covers the grid
         self.title = "Settings"
         self.hint = MENU_HINT
@@ -161,6 +174,8 @@ class SettingsModel:
             rows.append(Row("Power", action=partial(self._go, self._render_power)))
         if self.browser is not None:
             rows.append(Row("Browser setup", action=self._open_browser_setup))
+        if self.update is not None:
+            rows.append(Row("Update", action=partial(self._go, self._render_update_confirm)))
         rows.append(Row("Back", action=self._back))
         self._show("Settings", MENU_HINT, rows)
 
@@ -327,6 +342,42 @@ class SettingsModel:
             message = str(error)
         self._back()
         self.message = message
+
+    # -- Update -------------------------------------------------------------------
+
+    def _render_update_confirm(self):
+        """The same "Are you sure?" step as Power: the highlight starts on "No"."""
+        rows = [
+            Row("No, go back", action=self._back),
+            Row("Yes, update", action=self._start_update),
+        ]
+        self._show("Are you sure?", UPDATE_HINT, rows)
+
+    def _start_update(self):
+        """Update on the background worker (a download and an install take minutes).
+
+        A successful install restarts the whole session, so this Launcher usually ends before the
+        result below is ever shown; "up to date" and failures are shown on the menu.
+        """
+
+        def work():
+            try:
+                return self.update.run(), None
+            except ActionError as error:
+                return None, str(error)
+
+        self._back()  # to the menu, where the message shows
+        self.message = "Updating TV Nook... this takes a minute or two. Do not turn it off."
+        self.background.start(work, self._updated)
+
+    def _updated(self, result):
+        outcome, failure = result
+        if failure:
+            self.message = failure
+        elif outcome.updated:
+            self.message = f"Updated to {outcome.version}."
+        else:
+            self.message = f"TV Nook is up to date ({outcome.version})."
 
     # -- Browser setup ------------------------------------------------------------
 

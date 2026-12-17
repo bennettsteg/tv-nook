@@ -210,14 +210,14 @@ def menu_of(*, detect_stdout, detect_code):
 def test_on_bare_metal_every_page_shows():
     menu, fake = menu_of(detect_stdout="none\n", detect_code=1)
 
-    assert menu == ["Sound", "Wi-Fi", "Power", "Browser setup", "Back"]
+    assert menu == ["Sound", "Wi-Fi", "Power", "Browser setup", "Update", "Back"]
     assert fake.calls == [DETECT]
 
 
 def test_in_a_container_the_wifi_page_is_hidden_but_the_rest_stays():
     menu, _ = menu_of(detect_stdout="lxc\n", detect_code=0)
 
-    assert menu == ["Sound", "Power", "Browser setup", "Back"]
+    assert menu == ["Sound", "Power", "Browser setup", "Update", "Back"]
 
 
 def test_when_the_container_check_fails_the_wifi_page_is_hidden_too():

@@ -74,6 +74,7 @@ for file in "${repo}"/launcher/tvnook/*.py; do
 done
 
 put 0755 launcher/scripts/tv-nook-policy-helper /usr/lib/tv-nook/tv-nook-policy-helper
+put 0755 launcher/scripts/tv-nook-update /usr/lib/tv-nook/tv-nook-update
 put 0755 launcher/scripts/tv-nook-respawn /usr/lib/tv-nook/tv-nook-respawn
 put 0755 packaging/tv-nook-install /usr/lib/tv-nook/tv-nook-install
 # The one-time setup commands. Installed, but no package script ever runs them. The first is for
