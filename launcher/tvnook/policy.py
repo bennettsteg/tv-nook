@@ -12,6 +12,10 @@ sandbox. Pure logic with no files or root, so it runs on Windows too.
 #   Check brave://policy after adding a Tile while an App is open.
 # TODO(brave:// blocked): does URLBlocklist ["*"] also block brave://settings and
 #   brave://components although they are in URLAllowlist (needed for Widevine setup)?
+#   Not answered yet, and the Docker test (dev/) could not: Brave 159 there opened a `brave://`
+#   address from the command line as a New Tab page with the Policy and also with no Policy at all
+#   (an `https://` address opened fine), so the Policy was ruled out as the reason the window
+#   vanished (that was the one-App watcher: see SETUP_APP_ID in widevine.py).
 
 from tvnook.tiles import allowlist_for
 

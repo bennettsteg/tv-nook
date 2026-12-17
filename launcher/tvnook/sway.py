@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from tvnook import runner
 from tvnook.paths import TILES_FILE
 from tvnook.tiles import TilesError, TilesStore
-from tvnook.widevine import WIDEVINE_SETTINGS_URL
+from tvnook.widevine import SETUP_APP_ID
 
 LAUNCHER_APP_ID = "tv-nook-launcher"  # the Launcher window must use this same id
 DEBUG_TERMINAL_APP_ID = "tv-nook-debug"  # the debug terminal: the one-App rule leaves it alone
@@ -78,9 +78,7 @@ class Sway:
         If several qualify as Apps the oldest stays. Returns the windows that were closed.
         """
         windows = self.windows()
-        # The Browser setup window (brave://settings/..., see widevine.py) counts as an App too.
-        hosts = {hostname_of(tile["url"]) for tile in tiles} | {hostname_of(WIDEVINE_SETTINGS_URL)}
-        hosts -= {""}
+        hosts = {hostname_of(tile["url"]) for tile in tiles} - {""}
         apps = [w for w in windows if is_app_window(w, hosts)]
         keep = min(apps, key=lambda w: w.id) if apps else None  # oldest App wins
         extras = [w for w in windows if w.app_id not in KEPT_APP_IDS and w != keep]
@@ -111,11 +109,14 @@ class Sway:
 
 
 def is_app_window(window, tile_hosts):
-    """True if `window` looks like the App of a Tile whose URL host is in `tile_hosts`.
+    """True if `window` looks like the App of a Tile whose URL host is in `tile_hosts`, or is the
+    Browser setup window (it counts as the App too: widevine.py).
 
     The one place that knows the window identifier format (see the TODO at the top).
     """
     app_id = window.app_id.lower()
+    if app_id == SETUP_APP_ID:
+        return True
     if not app_id.startswith(BRAVE_PREFIX):
         return False
     rest = app_id[len(BRAVE_PREFIX) :]

@@ -165,6 +165,7 @@ def test_the_browser_setup_button_opens_the_widevine_settings_page():
             "--profile-directory=_setup",
             "--kiosk",
             "--app=brave://settings/extensions",
+            "--class=tv-nook-setup",
         ],
     ]
     assert model.is_open  # Settings is still there underneath, as with any App
