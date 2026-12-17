@@ -3,8 +3,7 @@
 Seam: a Background with a pretend main loop (`deliver=queue.put`: what GTK would run on its
 own thread is taken off the queue and run by the test). The models are the real
 LauncherModel and SettingsModel over a real TilesStore and a Wifi on a FakeRunner. No GTK is
-involved; that the window shows the busy state is checked by hand (see the phase 4 and
-Wi-Fi/Power checklists in docs/).
+involved; that the window shows the busy state is checked by hand on the real machine.
 """
 
 import queue
