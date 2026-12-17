@@ -61,6 +61,7 @@ class SettingsModel:
         self._current = self._render_menu  # draws the page being shown
         self._stack = []  # (render, selected) of the pages Back returns to, the menu first
         self._volume = None
+        self.sound_generation = 0  # counts the Sound page's own reads, to drop older ones
         self._outputs = []
         self._networks = []
         self._network = None  # the network whose password is being asked for
@@ -167,6 +168,7 @@ class SettingsModel:
 
     def _load_sound(self):
         """Read volume and outputs again: the system is the truth."""
+        self.sound_generation += 1
         self._volume = self._attempt(self.sound.volume)
         self._outputs = self._attempt(self.sound.outputs) or []
 
@@ -185,6 +187,37 @@ class SettingsModel:
             rows.append(Row(output.description, "Default" if output.is_default else "", action))
         rows.append(Row("Back", action=self._back))
         self._show("Sound", SOUND_HINT, rows)
+
+    # The volume can also change outside Settings: the remote's volume keys run `wpctl` from Sway.
+    # While the Sound page shows, the window's timer calls `read_volume` on a worker thread and
+    # `show_volume` on the main loop, so the page follows the system.
+
+    @property
+    def on_sound_page(self):
+        """True while the Sound page is what Settings shows."""
+        return self.is_open and self._current == self._render_sound
+
+    def read_volume(self):
+        """The system's Volume now, or None if it cannot be read. Safe on a worker thread."""
+        try:
+            return self.sound.volume()
+        except ActionError:  # polled twice a second: no message line, just try again next time
+            return None
+
+    def show_volume(self, volume, generation):
+        """Show a Volume read earlier, if the page still shows the Sound page and nothing newer
+        was read since (`generation` is `sound_generation` when the read started).
+        True when the page changed."""
+        if (
+            volume is None
+            or not self.on_sound_page
+            or generation != self.sound_generation
+            or volume == self._volume
+        ):
+            return False
+        self._volume = volume
+        self._render_sound()
+        return True
 
     def _change(self, change, *args):
         """Change the sound, then re-read it so the page shows what the system really has."""

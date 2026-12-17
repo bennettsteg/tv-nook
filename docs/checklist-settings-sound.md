@@ -26,8 +26,10 @@ and `gir1.2-gtk-4.0`. Steps 12 and 13 need a second sound output (or none, for 1
 10. Move to Mute and press Enter: sound mutes (or unmutes), the page shows On or Off, and
     `wpctl get-volume` agrees. Do it with something playing in the Launcher's neighbour (for
     example start Netflix first, press Home, then open Settings) and hear it stop.
-11. Change the volume or mute with the keyboard's volume keys while Settings is open: nothing breaks,
-    and the next key press in Settings shows the new value.
+11. With the Sound page open, change the volume or mute with the remote's (or keyboard's) volume
+    keys: within about half a second the page shows the new level and mute state, without touching
+    any key in Settings. Compare with `wpctl get-volume @DEFAULT_AUDIO_SINK@`. Hold Right on the
+    Volume row while pressing the remote: the page never jumps back to an older value.
 12. With two or more outputs: select a different output and press Enter. "Default" moves to it, the
     highlight stays on the row, `wpctl status` shows the new default (marked `*`), and the sound
     comes out of it.

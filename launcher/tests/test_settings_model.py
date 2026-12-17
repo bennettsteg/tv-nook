@@ -295,3 +295,90 @@ def test_hover_and_click_outside_the_rows_are_ignored(index):
 
     assert model.selected == 0
     assert fake.calls == []
+
+
+# --- following the system volume while the Sound page is open --------------------------
+# The remote's volume keys run `wpctl` straight from Sway, so the page can fall behind the
+# system. The window's timer reads the volume on a worker thread (`read_volume`) and hands it
+# back on the main loop (`show_volume`); both are plain calls here.
+
+
+def test_only_the_sound_page_wants_its_volume_followed():
+    model, _ = make()
+    assert not model.on_sound_page
+
+    to_sound(model)
+    assert model.on_sound_page
+
+    press(model, "Escape")
+    assert not model.on_sound_page
+
+
+def test_the_page_follows_a_volume_changed_outside_settings():
+    model, _ = make(volume=["Volume: 0.50\n", "Volume: 0.70 [MUTED]\n"])
+    to_sound(model)
+
+    reading = model.read_volume()
+    changed = model.show_volume(reading, model.sound_generation)
+
+    assert changed
+    assert values(model)["Volume"] == "70%"
+    assert values(model)["Mute"] == "On"
+
+
+def test_an_unchanged_volume_changes_nothing():
+    model, _ = make()
+    to_sound(model)
+
+    assert not model.show_volume(model.read_volume(), model.sound_generation)
+
+
+def test_following_the_volume_keeps_the_highlight_on_its_row():
+    model, _ = make(volume=["Volume: 0.50\n", "Volume: 0.70\n"])
+    to_sound(model)
+    press(model, "Down", "Down")
+
+    model.show_volume(model.read_volume(), model.sound_generation)
+
+    assert model.selected == 2
+
+
+def test_a_reading_that_arrives_after_leaving_the_sound_page_is_dropped():
+    model, _ = make(volume=["Volume: 0.50\n", "Volume: 0.70\n"])
+    to_sound(model)
+    reading = model.read_volume()
+    generation = model.sound_generation
+
+    press(model, "Escape")
+
+    assert not model.show_volume(reading, generation)
+    assert labels(model) == ["Sound", "Back"]  # still the menu, not redrawn as Sound
+
+
+def test_a_reading_older_than_a_change_made_on_the_page_is_dropped():
+    model, _ = make(volume=["Volume: 0.50\n", "Volume: 0.50\n", "Volume: 0.55\n"])
+    to_sound(model)
+    reading = model.read_volume()  # taken before the key press ...
+    generation = model.sound_generation
+
+    press(model, "Right")  # ... which changes the volume and re-reads it: 55%
+
+    assert not model.show_volume(reading, generation)
+    assert values(model)["Volume"] == "55%"
+
+
+def test_a_failed_volume_read_is_ignored_without_a_message():
+    fake = FakeRunner()
+    fake.answer(PW_DUMP, stdout=TWO_OUTPUTS)
+    fake.answer(GET_VOLUME, stdout="Volume: 0.50\n")  # opening the page
+    fake.answer(GET_VOLUME, stderr="no server\n", returncode=1)  # then PipeWire goes away
+    model = SettingsModel(Sound(run=fake.run))
+    model.open()
+    to_sound(model)
+
+    reading = model.read_volume()
+
+    assert reading is None
+    assert not model.show_volume(reading, model.sound_generation)
+    assert model.message == ""
+    assert values(model)["Volume"] == "50%"
