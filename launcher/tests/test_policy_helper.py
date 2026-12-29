@@ -104,6 +104,12 @@ def test_policy_allows_the_browser_settings_pages_for_widevine_setup(paths):
     assert "brave://components" in allowlist
 
 
+def test_policy_allows_data_frames_for_stream_player_sandbox_checks(paths):
+    assert main([], paths=paths) == 0
+
+    assert "data:" in generated(paths)["URLAllowlist"]
+
+
 def test_policy_never_disables_the_sandbox(paths):
     assert main([], paths=paths) == 0
 

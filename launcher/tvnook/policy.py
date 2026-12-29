@@ -2,7 +2,9 @@
 
 It adds the Allowlist after the base's own `URLAllowlist` entries and one ad-blocking Shields entry
 per allowed domain (`bbc.co.uk` -> `[*.]bbc.co.uk`, a local `host:port` stays exact). The base
-(data/policy/policy-base.json, which cannot hold comments) blocks every URL by default, blocks
+(data/policy/policy-base.json, which cannot hold comments) blocks every URL by default, allows
+`data:` (stream players load a small `data:` iframe to detect sandboxing and show "Remove sandbox
+attributes" when it is blocked; tested in Brave: `data:` frames load only with this entry), blocks
 popups, notifications and location, turns off Brave's extras and telemetry, and never touches the
 sandbox. Pure logic with no files or root, so it runs on Windows too.
 """

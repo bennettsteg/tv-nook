@@ -1,6 +1,6 @@
 {
   "URLBlocklist": ["*"],
-  "URLAllowlist": ["brave://settings", "brave://components"],
+  "URLAllowlist": ["brave://settings", "brave://components", "data:"],
 
   "DefaultPopupsSetting": 2,
   "DefaultNotificationsSetting": 2,
