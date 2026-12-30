@@ -1,11 +1,3 @@
-"""Tests for Sound: the PipeWire dump and `wpctl` behind Settings.
-
-Seam: the Sound class's public interface. A FakeRunner stands in for the subprocess
-boundary: canned `pw-dump` JSON (tests/pipewire_dump.py) and canned `wpctl` replies go
-in; what comes out is the list of outputs, the volume, and the exact argument lists
-issued to the runner. No PipeWire is involved.
-"""
-
 import json
 
 import pytest
@@ -85,10 +77,10 @@ def test_an_output_without_a_description_falls_back_to_nick_then_name():
         {"id": 7},
         {"id": 7, "info": None},
         {"id": 7, "info": {"props": None}},
-        {"id": 7, "info": {"props": {"media.class": "Audio/Sink"}}},  # no node.name
+        {"id": 7, "info": {"props": {"media.class": "Audio/Sink"}}},
         {"id": "seven", "info": {"props": {"media.class": "Audio/Sink", "node.name": "x"}}},
         {"id": True, "info": {"props": {"media.class": "Audio/Sink", "node.name": "x"}}},
-        {"info": {"props": {"media.class": "Audio/Sink", "node.name": "x"}}},  # no id
+        {"info": {"props": {"media.class": "Audio/Sink", "node.name": "x"}}},
         {"id": 7, "info": {"props": {"media.class": ["Audio/Sink"], "node.name": "x"}}},
         {"id": 7, "type": "PipeWire:Interface:Metadata", "metadata": "nonsense"},
         {"id": 7, "type": "PipeWire:Interface:Metadata", "metadata": [None, 3, {"key": 4}]},

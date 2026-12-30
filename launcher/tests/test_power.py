@@ -1,11 +1,3 @@
-"""Tests for Power: the `systemctl` calls behind the Settings Power page.
-
-Seam: the Power class's public interface. A FakeRunner stands in for the subprocess
-boundary: what comes out is the exact argument lists issued to the runner (a plain
-list, so no shell is used) and the error raised when systemctl refuses. No systemd
-is involved. (That polkit lets the `tv` user do this is checked in test_install_files.py.)
-"""
-
 import pytest
 
 from tvnook.fake_runner import FakeRunner

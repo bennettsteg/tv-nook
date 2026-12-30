@@ -1,15 +1,9 @@
-"""The GTK 4 widgets for Settings: the top bar's Settings button and the Settings pages.
-
-Deliberately thin: they draw what the models say and forward clicks and hovers; keys come from the
-Launcher window. Checked by hand because they need GTK 4 and a display.
-"""
-
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402  (must come after require_version)
+from gi.repository import Gtk
 
-from tvnook.gtk_util import mark, on_click  # noqa: E402
+from tvnook.gtk_util import mark, on_click
 
 CSS = """
 .topbar { padding: 14px 24px 0 24px; }
@@ -26,8 +20,6 @@ CSS = """
 
 
 class TopBar(Gtk.Box):
-    """The strip above the grid that holds the Settings button."""
-
     def __init__(self, model, changed):
         super().__init__(halign=Gtk.Align.FILL)
         self.model = model
@@ -52,17 +44,14 @@ class TopBar(Gtk.Box):
 
 
 class SettingsView(Gtk.Box):
-    """The Settings menu or page that the SettingsModel is showing."""
-
     def __init__(self, settings, changed):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER)
         self.settings = settings
         self.changed = changed
-        self.widgets = []  # (row box, label, value) per row
+        self.widgets = []
         self.title = Gtk.Label(label="")
         self.title.add_css_class("page-title")
         self.rows_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
-        # The Wi-Fi password field, shown only while the model is asking for a password.
         self.password = Gtk.PasswordEntry(show_peek_icon=True)
         self.password.add_css_class("password")
         self.password.connect("activate", self._on_password)
@@ -75,7 +64,6 @@ class SettingsView(Gtk.Box):
             self.append(widget)
 
     def refresh(self):
-        """Redraw the title, rows, selection and message from the model."""
         model = self.settings
         self.title.set_label(model.title)
         self.message.set_label(model.message)
@@ -84,9 +72,8 @@ class SettingsView(Gtk.Box):
             self.password.set_visible(True)
             self.password.grab_focus()
         elif not model.typing and self.password.get_visible():
-            self.password.set_text("")  # the password is never kept around
+            self.password.set_text("")
             self.password.set_visible(False)
-        # Update rows in place while their number is unchanged, so a click never hits a dead widget.
         if len(self.widgets) != len(model.rows):
             for box, _label, _value in self.widgets:
                 self.rows_box.remove(box)

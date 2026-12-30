@@ -1,22 +1,12 @@
 #!/bin/bash
-# test-package.sh: builds the real .deb, then installs, upgrades, removes and purges it with the
-# real dpkg into a scratch folder (no root needed, dpkg 1.21.2 or newer), including running the
-# install script twice. Commands that would change the machine are stand-ins that only log, and
-# curl, wget and apt must never be called. Exit 0: all checks passed; 77: this machine can't run it.
-#
-# It checks the package (Brave dependency, conffiles, root-owned Python), a refused install without
-# Brave, the install script run twice changing nothing, an upgrade keeping edited conffiles,
-# container versus bare metal, bad config refused, and removal and purge keeping the user and Tiles.
-# launcher/tests/test_package_install.py runs it and skips without bash and dpkg.
 
 # shellcheck disable=SC2016,SC2317,SC2329
-# (the stand-ins are single-quoted text on purpose; the check functions are called through `check`)
 
 set -uo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-if ! command -v dpkg-deb >/dev/null || ! command -v dpkg >/dev/null; then  # nothing to test with
+if ! command -v dpkg-deb >/dev/null || ! command -v dpkg >/dev/null; then
     echo "skip: dpkg is not installed"
     exit 77
 fi
@@ -28,7 +18,7 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf -- "${work}"' EXIT
 
-passed=0  # counts for the summary at the end
+passed=0
 failed=0
 
 pass() {
@@ -41,7 +31,6 @@ fail() {
     echo "FAIL - ${1}"
 }
 
-# check DESCRIPTION COMMAND...: passes when the command succeeds.
 check() {
     local description="${1}"
     shift
@@ -52,7 +41,6 @@ check() {
     fi
 }
 
-# check_not DESCRIPTION COMMAND...: passes when the command fails.
 check_not() {
     local description="${1}"
     shift
@@ -63,14 +51,10 @@ check_not() {
     fi
 }
 
-# --- The package ------------------------------------------------------------------------
-
 if ! deb="$(SOURCE_DATE_EPOCH=1700000000 "${repo}/packaging/build-deb.sh" --output "${work}/out")"; then
     echo "FAIL - the package does not build"
     exit 1
 fi
-
-# --- Stand-in commands ---------------------------------------------------------------------
 
 bin="${work}/bin"
 state="${work}/state"
@@ -82,7 +66,6 @@ write_stub() {
     chmod +x "${bin}/${1}"
 }
 
-# Every stand-in logs its name and arguments.
 log='echo "$(basename "$0") $*" >>"${STUB_STATE}/log"'
 
 write_stub getent 'case "${1}" in
@@ -114,7 +97,6 @@ for never in curl wget apt apt-get pip pip3; do
     write_stub "${never}" "${log}"'; exit 1'
 done
 
-# The Policy helper stand-in (see the header).
 policy_helper="${work}/policy-helper"
 cat >"${policy_helper}" <<EOF
 #!/bin/bash
@@ -144,9 +126,6 @@ export STUB_STATE="${state}"
 export DPKG_ROOT="${root}"
 export TV_NOOK_POLICY_HELPER="${policy_helper}"
 
-# --- Helpers --------------------------------------------------------------------------------
-
-# fresh [virt]: an empty scratch machine. virt is "none" (bare metal, the default) or "lxc".
 fresh() {
     rm -rf -- "${root}" "${state}"
     mkdir -p "${state}" "${root}/var/lib/dpkg/info" "${root}/var/lib/dpkg/updates" \
@@ -159,7 +138,6 @@ fresh() {
     echo "${1:-none}" >"${state}/virt"
 }
 
-# Marks the packages the deb depends on as installed, except those named in the arguments.
 install_dependencies_except() {
     local deps entry name
     deps="$(dpkg-deb -f "${deb}" Depends)"
@@ -189,8 +167,6 @@ set_conf() {
     sed -i "s|^${1}=.*|${1}=\"${2}\"|" "${root}/etc/tv-nook/tv-nook.conf"
 }
 
-# A listing of every file under the scratch root (except dpkg's own records): path, type, mode,
-# link target and content hash. Equal listings mean "nothing changed".
 snapshot() {
     (
         cd "${root}" || exit 1
@@ -212,8 +188,6 @@ log_count() {
 in_file() {
     grep -qF -- "${2}" "${1}"
 }
-
-# --- Brave is a hard dependency -------------------------------------------------------------
 
 echo "# the package"
 check "declares Brave as a hard dependency" \
@@ -238,8 +212,6 @@ check "dpkg refuses and names brave-browser" bash -c "grep -q 'brave-browser' <<
 check_not "the package is not configured" bash -c "dpkg --root='${root}' --force-not-root --status tv-nook | grep 'Status: install ok installed' >/dev/null"
 check_not "no install script ran: no user is created" logged useradd
 check_not "no Policy was built" logged policy-helper
-
-# --- First install on bare metal ------------------------------------------------------------
 
 echo "# first install, bare metal, no tv user yet"
 fresh none
@@ -289,8 +261,6 @@ check_not "creates no user, enables nothing, reloads nothing" \
 check "still builds the Policy (it is safe to rebuild)" bash -c "grep -q policy-helper <<<'${second_run_log}'"
 check "leaves the Tiles file alone, byte for byte and in time" bash -c "[ \"\$(sha256sum '${root}/var/lib/tv-nook/tiles.json')\" = '${tiles_before}' ] && [ \"\$(stat -c %Y '${root}/var/lib/tv-nook/tiles.json')\" = '${tiles_time}' ]"
 
-# --- Upgrade ------------------------------------------------------------------------------------
-
 echo "# upgrade over an edited install"
 set_conf TV_BRAVE_EXTRA_FLAGS "--enable-features=VaapiVideoDecoder"
 echo "# my wallpaper" >>"${root}/etc/tv-nook/sway.conf"
@@ -304,8 +274,6 @@ check "replaces the static Policy with the shipped one" \
 check "leaves the Tiles file alone" bash -c "[ \"\$(sha256sum '${root}/var/lib/tv-nook/tiles.json')\" = '${tiles_before}' ]"
 check "does not create the user again" bash -c "[ \"\$(grep -c '^useradd' '${state}/log')\" = 1 ]"
 
-# --- An existing user -----------------------------------------------------------------------
-
 echo "# an existing tv user is never changed"
 fresh none
 install_dependencies_except
@@ -313,8 +281,6 @@ echo "tv:x:1234:1234::/srv/tv:/bin/zsh" >"${state}/passwd"
 installed >/dev/null
 check "no useradd, no change to the user" bash -c "! grep -qE '^(useradd|usermod)' '${state}/log' && [ \"\$(cat '${state}/passwd')\" = 'tv:x:1234:1234::/srv/tv:/bin/zsh' ]"
 check "uses the existing user's numeric id" in_file "${root}/etc/systemd/system/tv-nook.service.d/10-tv-nook.conf" "user-runtime-dir@1234.service"
-
-# --- Container --------------------------------------------------------------------------------
 
 echo "# container"
 fresh lxc
@@ -346,8 +312,6 @@ check "seatd is chosen" in_file "${service_dropin}" "LIBSEAT_BACKEND=seatd"
 write_stub systemd-detect-virt "${log}"'
 if [ "$(cat "${STUB_STATE}/virt")" = none ]; then echo none; exit 1; fi
 cat "${STUB_STATE}/virt"'
-
-# --- Another user ---------------------------------------------------------------------------------
 
 echo "# a different user in the config file"
 fresh none
@@ -386,15 +350,11 @@ rm "${state}/helper-fails"
 run_install_script >/dev/null
 check "running the script again afterwards succeeds" bash -c "test -s '${root}/etc/brave/policies/managed/tv-nook.json'"
 
-# --- No logind to talk to ----------------------------------------------------------------------
-
 echo "# lingering when logind cannot be reached"
 fresh none
 install_dependencies_except
 STUB_NO_LOGIND=1 installed >/dev/null
 check "the linger file is written directly" test -e "${root}/var/lib/systemd/linger/tv"
-
-# --- Removal and purge ------------------------------------------------------------------------
 
 echo "# removal"
 fresh none

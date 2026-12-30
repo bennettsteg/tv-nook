@@ -1,12 +1,3 @@
-"""Tests for adding, editing and removing Tiles from the Launcher.
-
-Seam: TileEditor, the dialogs' logic without GTK. Key names and the form's field texts go
-in (what the GTK dialog would send); out come the open dialog (title, options, error),
-the Change the Launcher must show, and the real Tiles file and generated Policy on disk.
-The Policy step is the real root helper against a temporary directory; the only fake is a
-Policy step that fails.
-"""
-
 import json
 from pathlib import Path
 
@@ -66,9 +57,6 @@ def tile_named(store, name):
 
 def allowlist(paths):
     return json.loads(paths.policy.read_text(encoding="utf-8"))["URLAllowlist"]
-
-
-# --- Add Tile ---------------------------------------------------------------------
 
 
 def test_the_add_dialog_starts_empty_and_names_its_three_fields(editor):
@@ -174,9 +162,6 @@ def test_escape_closes_the_add_dialog_without_saving(editor, store):
     assert names(store) == before
 
 
-# --- failed Policy step -----------------------------------------------------------------
-
-
 def test_a_failed_policy_step_shows_an_error_and_leaves_the_tiles_unchanged(paths, data_dir):
     editor = failing_editor(paths, data_dir)
     before = paths.tiles.read_bytes()
@@ -191,13 +176,10 @@ def test_a_failed_policy_step_shows_an_error_and_leaves_the_tiles_unchanged(path
 def test_an_unwritable_tiles_file_shows_an_error_instead_of_crashing(tmp_path):
     blocker = tmp_path / "blocker"
     blocker.write_text("a file, not a folder")
-    editor = TileEditor(TilesStore(blocker / "tiles.json"))  # the parent "folder" is a file
+    editor = TileEditor(TilesStore(blocker / "tiles.json"))
     editor.open_add()
     assert editor.submit("X", "https://example.com", "") is None
     assert "could not be saved" in editor.dialog.error
-
-
-# --- the Edit / Remove menu ---------------------------------------------------------------
 
 
 def test_the_menu_offers_edit_and_remove_for_a_tile(editor, store):
@@ -230,9 +212,6 @@ def test_other_keys_in_the_menu_do_nothing(editor, store):
     editor.press("x")
     editor.press("Tab")
     assert editor.dialog.options == ["Edit", "Remove"]
-
-
-# --- Edit -----------------------------------------------------------------------------------
 
 
 def test_edit_opens_the_dialog_filled_with_the_tiles_values(editor, store):
@@ -277,9 +256,6 @@ def test_a_failed_policy_step_on_edit_leaves_the_tile_as_it_was(paths, data_dir)
     assert editor.submit("Renamed", editor.dialog.url, editor.dialog.allow) is None
     assert "Policy could not be applied" in editor.dialog.error
     assert paths.tiles.read_bytes() == before
-
-
-# --- Remove ---------------------------------------------------------------------------------
 
 
 def open_remove(editor, store, name="Netflix"):
@@ -341,7 +317,7 @@ def test_a_failed_policy_step_on_remove_shows_an_error_and_keeps_tile_and_logins
     editor.open_menu(editor.store.load()[0])
     editor.press("Down")
     editor.press("Return")
-    editor.press("Down")  # delete logins too
+    editor.press("Down")
     assert editor.press("Return") is None
     assert "Policy could not be applied" in editor.dialog.error
     assert paths.tiles.read_bytes() == before

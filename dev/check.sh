@@ -1,23 +1,11 @@
 #!/bin/bash
-# check.sh: runs INSIDE the dev container (see dev/Dockerfile) and is started by dev/sway-test.sh.
-#
-# It starts Sway the way the service does (`sway --config /etc/tv-nook/sway.conf`, headless), waits
-# for the Launcher, opens a Tile's App through the real Browser code, and after each step saves a
-# screenshot and checks every window: no border or title bar, and fullscreen. Screenshots, the
-# window tree and the logs go to /out. Exits 0 when every check passed, 1 otherwise.
-#
-# The Sway config is the one in the repo (/src/config/sway.conf), or the file mounted at
-# /conf/sway.conf when dev/sway-test.sh was given --conf.
 
-# The small have_/_up/_gone functions are only ever called through wait_for "$@".
 # shellcheck disable=SC2317,SC2329
 set -u
 
 out=/out
 mkdir -p "${out}"
 rm -f "${out}"/*.png "${out}"/*.log "${out}"/*.json
-
-# --- Put the repo's files where the installed system keeps them --------------------------
 
 sway_conf=/src/config/sway.conf
 [ -f /conf/sway.conf ] && sway_conf=/conf/sway.conf
@@ -26,16 +14,12 @@ install -m 0644 /src/dev/tv-nook.conf /etc/tv-nook/tv-nook.conf
 install -m 0755 /src/launcher/scripts/tv-nook-respawn /usr/lib/tv-nook/tv-nook-respawn
 install -m 0644 /src/data/wallpaper/wallpaper.png /usr/share/tv-nook/wallpaper.png
 
-# One Tile that points at a page served from this container, so no internet is needed. The
-# one-App watcher only keeps a window whose address belongs to a Tile.
 cat >/var/lib/tv-nook/tiles.json <<'EOF'
 {"tiles": [{"id": "local-test", "name": "Local test", "url": "http://localhost:8080/", "allow": []}]}
 EOF
 mkdir -p /tmp/site
 echo '<!doctype html><title>TV Nook test page</title><body style="background:#2a6;color:#fff;font:64px sans-serif"><h1>TV Nook test page</h1><p>If you can see a frame or a title bar around this, the window is not fullscreen.</p>' >/tmp/site/index.html
 python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/site >"${out}/http.log" 2>&1 &
-
-# --- Start Sway --------------------------------------------------------------------------
 
 export XDG_RUNTIME_DIR=/tmp/tv-runtime
 export XDG_SESSION_TYPE=wayland
@@ -47,7 +31,7 @@ sway --config /etc/tv-nook/sway.conf >"${out}/sway.log" 2>&1 &
 sway_pid=$!
 trap 'kill "${sway_pid}" 2>/dev/null' EXIT
 
-wait_for() { # wait_for SECONDS COMMAND...: poll once a second until the command succeeds
+wait_for() {
     local seconds="${1}" i
     shift
     for ((i = 0; i < seconds; i++)); do
@@ -69,11 +53,8 @@ WAYLAND_DISPLAY="$(basename "$(compgen -G "${XDG_RUNTIME_DIR}/wayland-[0-9]" | h
 export WAYLAND_DISPLAY
 swaymsg output HEADLESS-1 mode 1920x1080 >/dev/null 2>&1 || true
 
-# --- Checks ------------------------------------------------------------------------------
-
 failures=0
 
-# report NAME: save a screenshot and the window tree, then check every window in the tree.
 report() {
     local name="${1}"
     grim "${out}/${name}.png" || echo "(grim could not take ${name}.png)"
@@ -102,7 +83,7 @@ config = load_config()
 Browser(config, default_data_dir(config)).launch("local-test", "http://localhost:8080/")
 PY
 if wait_for 60 brave_up; then
-    sleep 5 # let Brave finish its first paint and any fullscreen change
+    sleep 5
 else
     echo "  FAIL  Brave never opened a window"
     failures=$((failures + 1))
@@ -116,8 +97,6 @@ sleep 12
 report 3-app-later
 
 echo "== 4. Home: the App closes and the Launcher is back =="
-# The command the Home key runs (`bindsym XF86HomePage` in sway.conf). Sway takes the Launcher out of
-# fullscreen when an App opens, so this is where a leftover frame or title bar would show.
 python3 -m tvnook.home >"${out}/home.log" 2>&1 || echo "  (tvnook.home exited with an error; see home.log)"
 brave_gone() { ! brave_up; }
 wait_for 20 brave_gone || {

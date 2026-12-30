@@ -63,6 +63,13 @@ Tiles, logins and edited `/etc/tv-nook` files are kept. It needs internet, and t
 it is explained in `docs/adr/0004-update-from-settings-with-a-second-root-helper.md`. Running the
 install command again does the same from a terminal.
 
+## How to use
+
+TV Nook is meant for alternatives to regular streaming sites. To find some sources, visit [fmhy.net/video](https://fmhy.net/video). Have fun sailing the high seas and stay safe 🏴‍☠️
+
+### Sports streams
+
+Sports streams often play inside iframes on other domains, which TV Nook blocks ("blocked by your organization"). To find those domains, open the stream in a desktop browser, press F12, go to **Network**, filter by **Doc** and note the domains. Add them to the Tile's **Extra allowed domains** and reopen the App.
 
 ## Install from a checkout
 

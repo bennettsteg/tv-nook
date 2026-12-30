@@ -1,42 +1,25 @@
 #!/bin/bash
-# tv-nook-setup-container: the one-time setup only a CONTAINER (a Proxmox LXC) needs; a mini PC or
-# VM can ignore it. It bind-mounts the host's shared udev folder on /run/udev through a marked
-# /etc/fstab block (so Sway sees the keyboard and remote), and `--proxmox` prints the host's lines.
-# Safe to repeat; --undo takes it back; it does nothing on a machine that is not a container.
-#
-#   sudo tv-nook-setup-container [--undo]        tv-nook-setup-container --proxmox
-#   options: --card N --device N --udev-source DIR --host-id-offset N
-#
-# The block keeps the marker lines it had when it lived in tv-nook-setup-hardware, so an existing
-# block is recognised, not doubled. DPKG_ROOT (empty outside tests) prefixes every file path.
-#
-# Only a container needs this: the package cannot apply the Proxmox host side, so container/proxmox/
-# ships example lines that `--proxmox` prints filled in (the steps are in lxc.conf.example). Run it,
-# apply the host lines, restart the container, then run it again to mount /run/udev; the sound setup
-# is separate (tv-nook-setup-hardware). The container has no udev, so the host shares its udev folder
-# and this command bind-mounts it on /run/udev through fstab, because systemd mounts its own tmpfs
-# on /run.
+# Proxmox host side: `--proxmox` prints the example lines in container/proxmox/ filled in (steps in lxc.conf.example).
 
 set -euo pipefail
 
 root="${DPKG_ROOT:-}"
 root="${root%/}"
 
-# Defaults, overridden by the config file and then by the options (they match config/tv-nook.conf).
 TV_HDMI_CARD="0"
 TV_HDMI_DEVICE="3"
 TV_REMOTE_VENDOR_ID=""
 TV_REMOTE_PRODUCT_ID=""
 
-udev_source="/mnt/host-udev"  # where the host shares its udev folder inside the container
+udev_source="/mnt/host-udev"
 mode="apply"
 HOST_ID_OFFSET=100000  # Proxmox maps container gid N to host N + this; change it for a custom idmap
 
 fstab_begin="# BEGIN tv-nook hardware setup (written by tv-nook-setup-hardware; --undo removes it)"
 fstab_end="# END tv-nook hardware setup"
 
-warnings=0  # counted so the end can say "finished with N warnings"
-tmpfiles=()  # temporary files to delete on exit
+warnings=0
+tmpfiles=()
 
 say() {
     echo "tv-nook-setup: $*"
@@ -58,7 +41,7 @@ cleanup() {
         rm -f -- "${file}"
     done
 }
-trap cleanup EXIT  # runs however the script ends
+trap cleanup EXIT
 
 usage() {
     cat <<'EOF'
@@ -85,8 +68,6 @@ Card and device numbers come from `aplay -l`. The sound output itself is set up 
 tv-nook-setup-hardware.
 EOF
 }
-
-# --- Options -----------------------------------------------------------------------
 
 override_card=""
 override_device=""
@@ -128,18 +109,14 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-# --- Configuration -----------------------------------------------------------------
-
 conf="${root}/etc/tv-nook/tv-nook.conf"
 if [ -f "${conf}" ]; then
-    # Plain KEY="value" lines, valid shell on purpose (see config/tv-nook.conf).
     # shellcheck source=/dev/null
     . "${conf}"
 fi
 [ -z "${override_card}" ] || TV_HDMI_CARD="${override_card}"
 [ -z "${override_device}" ] || TV_HDMI_DEVICE="${override_device}"
 
-# These values end up in an fstab line and printed config lines: refuse a bad one before changing anything.
 [[ "${TV_HDMI_CARD}" =~ ^[0-9]{1,2}$ ]] || die "the sound card must be a number like 0 (see aplay -l)"
 [[ "${TV_HDMI_DEVICE}" =~ ^[0-9]{1,2}$ ]] || die "the sound device must be a number like 3 (see aplay -l)"
 [[ "${TV_REMOTE_VENDOR_ID}" =~ ^([0-9a-fA-F]{4})?$ ]] || die "TV_REMOTE_VENDOR_ID in ${conf} must be empty or four hex digits"
@@ -150,9 +127,6 @@ if ! [[ "${udev_source}" =~ ^/[A-Za-z0-9._/-]+$ ]] || [[ "${udev_source}" == *..
     die "--udev-source must be an absolute folder (letters, digits and . _ / - only), not /run/udev"
 fi
 
-# --- Helpers -----------------------------------------------------------------------
-
-# group_id NAME: the gid of the group, found with getent (never assumed).
 group_id() {
     local entry
     entry="$(getent group "${1}")" || return 1
@@ -161,13 +135,11 @@ group_id() {
 }
 
 in_container() {
-    # Only a clean "none" (exit 1) means not a container; same rule as tv-nook-install.
     local status=0
     systemd-detect-virt --container >/dev/null 2>&1 || status=$?
     [ "${status}" -ne 1 ]
 }
 
-# replace_file TEMPFILE DEST MODE: move TEMPFILE over DEST unless identical (0: changed, 1: same).
 replace_file() {
     local tmp="${1}" dest="${2}" mode="${3}"
     if [ -f "${dest}" ] && [ ! -L "${dest}" ] && cmp -s -- "${tmp}" "${dest}"; then
@@ -190,12 +162,9 @@ require_root() {
     fi
 }
 
-# --- fstab block -------------------------------------------------------------------
-
 fstab="${root}/etc/fstab"
 udev_target="${root}/run/udev"
 
-# fstab_without_block: the fstab minus our block; refuses a half block instead of guessing.
 fstab_without_block() {
     [ -f "${fstab}" ] || return 0
     local begins ends
@@ -212,7 +181,6 @@ fstab_without_block() {
     fi
 }
 
-# set_fstab_block add|remove: returns 0 when fstab changed.
 set_fstab_block() {
     local tmp
     [ -f "${fstab}" ] || [ "${1}" = "add" ] || return 1
@@ -231,9 +199,6 @@ is_mounted() {
     mountpoint -q -- "${udev_target}" 2>/dev/null
 }
 
-# --- Proxmox host lines ------------------------------------------------------------
-
-# render_template FILE: the example file with its @TOKENS@ filled in from what is detected here.
 render_template() {
     sed \
         -e "s|@AUDIO_GID@|${gid_audio}|g" \
@@ -270,8 +235,6 @@ print_proxmox() {
     echo "# ===== 2. Save as /etc/udev/rules.d/99-tv-nook-remote.rules on the Proxmox host ====="
     render_template "${share}/99-tv-nook-remote.rules.example"
 }
-
-# --- Modes -------------------------------------------------------------------------
 
 apply() {
     if ! in_container; then

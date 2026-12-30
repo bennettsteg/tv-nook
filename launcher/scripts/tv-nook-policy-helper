@@ -1,9 +1,5 @@
 #!/usr/bin/python3 -I
-# The root Policy helper. Installed as /usr/lib/tv-nook/tv-nook-policy-helper.
-# All the logic is in tvnook/helper.py; this file only starts it.
-# -I (isolated mode) on the first line makes Python ignore PYTHON* environment
-# variables and the current folder, because this program runs as root. For development without root,
-# `python -m tvnook.helper` runs the same code on the same fixed paths.
+# -I makes Python ignore PYTHON* environment variables and the current folder: this runs as root.
 import sys
 
 from tvnook.helper import main

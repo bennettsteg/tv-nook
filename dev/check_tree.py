@@ -1,21 +1,8 @@
-"""Checks every window in a saved `swaymsg -t get_tree -r` file. Run by dev/check.sh inside the dev
-container: `python3 check_tree.py TREE.json`. Prints one PASS/FAIL line per window and exits 1 if
-any window fails or there is none.
-
-A window passes if nothing is drawn around it (no border, no title bar) and it covers the whole
-screen: either it is fullscreen, or (Sway takes the Launcher out of fullscreen when an App opens)
-it is as big as the output, which looks the same once the border is off.
-
-This has its own small tree walk on purpose: `tvnook.sway.Window` is the production view of a
-window and carries neither the border nor the fullscreen state.
-"""
-
 import json
 import sys
 
 
 def windows(node):
-    """Every leaf container that holds an application, tiled or floating."""
     children = [*node.get("nodes", []), *node.get("floating_nodes", [])]
     for child in children:
         yield from windows(child)

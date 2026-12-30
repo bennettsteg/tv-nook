@@ -1,13 +1,3 @@
-"""Tests for the tooling around the package: the CI workflow and the shell-script lister.
-
-The workflow cannot run here (it needs GitHub), so it is read as text for what the ticket
-promises: ruff, ShellCheck and pytest on every push, and a tagged release builds the `.deb`.
-`packaging/check-shell.sh --list` is run for real (needs bash and git) to prove that every
-shell script in the repository is covered by the ShellCheck step, including new ones. The last
-tests read the repository for the one rule that matters for safety: only `install.sh` may add
-Brave's apt repository. Everything runs on plain Windows with Git for Windows.
-"""
-
 import os
 import re
 import shutil
@@ -27,7 +17,6 @@ def workflow():
 
 
 def job(name):
-    """The text of one top-level job of the workflow (two-space indented key under `jobs:`)."""
     match = re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", workflow(), re.S | re.M)
     assert match, f"no job named {name}"
     return match.group(1)
@@ -38,7 +27,6 @@ def test_every_push_and_pull_request_runs_the_checks():
 
     assert re.search(r"^  push:", on, re.M)
     assert re.search(r"^  pull_request:", on, re.M)
-    # "Every push" means every branch. Naming only `tags` would turn branch pushes off.
     push_block = on.split("pull_request:")[0]
     assert re.search(r"branches:\s*\n\s*- ['\"]\*\*['\"]", push_block)
 
@@ -50,7 +38,7 @@ def test_the_checks_job_runs_ruff_shellcheck_and_pytest():
     assert "ruff format --check ." in checks
     assert "packaging/check-shell.sh" in checks
     assert "pytest" in checks
-    assert "if:" not in checks  # not conditional: runs on every push
+    assert "if:" not in checks
 
 
 def test_a_tagged_release_builds_the_deb_after_the_checks_pass():
@@ -62,7 +50,6 @@ def test_a_tagged_release_builds_the_deb_after_the_checks_pass():
     assert "needs: checks" in release
     assert "packaging/build-deb.sh" in release
     assert "upload-artifact" in release
-    # The one-command install downloads these two names from the latest release.
     assert "dist/tv-nook.deb" in release and "dist/install.sh" in release
 
 
@@ -94,7 +81,6 @@ def test_the_shellcheck_step_covers_every_shell_script_in_the_repository():
     covered = set(result.stdout.split())
 
     assert result.returncode == 0, result.stderr
-    # Files with and without a .sh name, found by their first line.
     assert {
         "install.sh",
         "packaging/build-deb.sh",
@@ -106,7 +92,6 @@ def test_the_shellcheck_step_covers_every_shell_script_in_the_repository():
         "packaging/postrm",
         "launcher/scripts/tv-nook-respawn",
     } <= covered
-    # The Python helper and the markdown are not shell.
     assert "launcher/scripts/tv-nook-policy-helper" not in covered
     assert not any(name.endswith((".md", ".py", ".png")) for name in covered)
 
@@ -133,7 +118,6 @@ def test_the_dev_install_script_is_executable_in_git():
 
 
 def scripts_and_code():
-    """Every tracked-looking text file that can run: scripts, Python, workflows, the service."""
     skip_dirs = {".git", ".venv", ".claude", "dist", "build", "__pycache__", ".pytest_cache"}
     for folder, dirs, files in os.walk(REPO):
         dirs[:] = [d for d in dirs if d not in skip_dirs and not d.endswith(".egg-info")]
@@ -145,9 +129,6 @@ def scripts_and_code():
 
 
 def test_only_the_dev_install_script_adds_braves_apt_repository():
-    # The package depends on Brave and never adds a repository; neither does CI, the other
-    # scripts or the Python code. Tests that mention the address are the only exception, and the
-    # development Dockerfile: it builds a throwaway test image and never touches a real machine.
     adders = re.compile(r"sources\.list|brave-browser-apt-release|brave-browser-archive-keyring")
     offenders = []
     for path in scripts_and_code():
@@ -167,7 +148,6 @@ def test_the_dev_install_script_asks_before_it_touches_apt_sources():
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
     prompt = code.index("read -r answer")
-    # Every command that changes apt sources comes after the question.
     assert code.index("as_root curl") > prompt
     assert code.index("as_root tee") > prompt
     assert code.index("as_root apt-get update") > prompt

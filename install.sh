@@ -1,25 +1,11 @@
 #!/bin/bash
-# install.sh: installs TV Nook with apt, so the package's own install script does the real work.
-#
-#   ./install.sh                build the .deb from this checkout and install it (development)
-#   ./install.sh --release      download the latest released .deb and install it (no checkout needed)
-#   add --yes to add Brave's apt repository without asking
-#
-# One command from a release (needs sudo; the service is enabled but not started):
-#   curl -fsSL https://github.com/bennettsteg/tv-nook/releases/latest/download/install.sh | bash -s -- --release
-#
-# It is the only place that adds Brave's apt repository. Brave stays its own apt package, so it gets
-# security updates from Brave's repository. If it isn't installable the script prints exactly what it
-# would add and asks first (unless --yes); any answer except yes leaves the machine untouched. From a
-# checkout it builds the .deb with `build-deb.sh --dev` (a +dev<time> version, so apt always takes
-# your files) and installs that.
 
 set -euo pipefail
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"  # the checkout (development mode only)
+repo="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
 release_url="https://github.com/bennettsteg/tv-nook/releases/latest/download/tv-nook.deb"
-mode="dev"  # dev: build from the checkout; release: download the latest release
-assume_yes=0  # 1: add Brave's repository without asking
+mode="dev"
+assume_yes=0
 
 # Brave's own apt repository (check https://brave.com/linux/ for the current form).
 brave_key_url="https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg"
@@ -43,7 +29,6 @@ usage() {
     echo "installed already); --yes answers that question with yes."
 }
 
-# as_root COMMAND...: run a command as root, through sudo unless already root.
 as_root() {
     if [ "$(id -u)" -eq 0 ]; then
         "$@"
@@ -52,7 +37,6 @@ as_root() {
     fi
 }
 
-# brave_installable: true when apt knows a version of brave-browser to install.
 brave_installable() {
     local candidate
     candidate="$(apt-cache policy brave-browser 2>/dev/null | sed -n 's/^ *Candidate: //p')"
@@ -85,8 +69,6 @@ if [ "$(id -u)" -ne 0 ]; then
     command -v sudo >/dev/null || die "sudo not found: run this as root or install sudo"
 fi
 
-# --- 1. Get the package (changes nothing on the machine) ---------------------------------
-
 if [ "${mode}" = "release" ]; then
     # A folder apt can read (the _apt user), removed again when the script ends.
     work="$(mktemp -d)"
@@ -101,8 +83,6 @@ else
     deb="$("${repo}/packaging/build-deb.sh" --dev --output "${repo}/dist")"
     say "built ${deb}"
 fi
-
-# --- 2. Brave's apt repository (the only place it is ever added) ------------------------
 
 if brave_installable; then
     say "brave-browser is available from apt; not touching apt sources"
@@ -144,9 +124,6 @@ else
     brave_installable || die "brave-browser is still not available after adding the repository"
 fi
 
-# --- 3. Install the package (its postinst runs tv-nook-install) -------------------------
-
-# --reinstall: installing the same files again is fine (dpkg asks about conffiles edited both sides).
 say "installing it with apt (the package runs its own install script)"
 as_root apt-get install -y --reinstall "${deb}"
 

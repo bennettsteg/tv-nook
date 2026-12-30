@@ -1,11 +1,3 @@
-"""Tests for the Launcher's logic: which Tile is selected and what Enter launches.
-
-Seam: the LauncherModel's public interface. Key names go in (the same names GTK
-reports: "Left", "Return", ...); what comes out is the selection, the status
-message, and the exact argument lists issued to the subprocess boundary, where a
-FakeRunner stands in for the real commands the Browser runs. No GTK is involved.
-"""
-
 import pytest
 
 from tvnook.browser import Browser, default_data_dir
@@ -33,7 +25,6 @@ def tile(tile_id, name=None, url=None):
 
 
 def make(count=7, columns=3):
-    """A model of `count` Tiles in `columns` columns, with its fake runner."""
     fake = FakeRunner()
     config = Config()
     browser = Browser(config, default_data_dir(config), run=fake.run, sleep=lambda _: None)
@@ -57,9 +48,6 @@ def press(model, *keys):
         model.press(key)
 
 
-# --- moving the selection ------------------------------------------------------
-
-
 def test_the_first_tile_is_selected_at_start():
     model, _ = make()
     assert model.selected == 0
@@ -78,18 +66,18 @@ def test_left_and_right_move_one_tile_and_stop_at_the_ends():
 
 
 def test_down_and_up_move_one_row():
-    model, _ = make(count=7, columns=3)  # rows: 0 1 2 / 3 4 5 / 6
+    model, _ = make(count=7, columns=3)
     press(model, "Right", "Down")
     assert model.selected == 4
     press(model, "Up")
     assert model.selected == 1
     press(model, "Up")
-    assert model.selected == 1  # already on the top row
+    assert model.selected == 1
 
 
 def test_down_into_a_shorter_last_row_lands_on_its_last_tile():
     model, _ = make(count=7, columns=3)
-    press(model, "Right", "Right", "Down", "Down")  # 2 -> 5 -> last row has only tile 6
+    press(model, "Right", "Right", "Down", "Down")
     assert model.selected == 6
     press(model, "Down")
     assert model.selected == 6
@@ -101,9 +89,6 @@ def test_with_no_tiles_nothing_is_selected_and_keys_are_harmless():
     press(model, "Right", "Down", "Return")
     assert model.selected is None
     assert fake.calls == []
-
-
-# --- opening an App ------------------------------------------------------------
 
 
 def test_enter_opens_the_selected_tiles_app_through_the_browser():
@@ -134,7 +119,7 @@ def test_clicking_nowhere_valid_does_nothing():
 
 def test_a_failed_launch_shows_a_message_that_the_next_key_clears():
     fake = FakeRunner()
-    fake.answer(PS, returncode=1)  # cannot read the process list
+    fake.answer(PS, returncode=1)
     config = Config()
     browser = Browser(config, default_data_dir(config), run=fake.run, sleep=lambda _: None)
     model = LauncherModel([tile("a")], browser)
@@ -148,12 +133,9 @@ def test_hovering_a_tile_selects_it_without_opening_it():
     model, fake = make(count=5)
     model.hover(4)
     assert model.selected == 4
-    model.hover(40)  # outside: ignored
+    model.hover(40)
     assert model.selected == 4
     assert fake.calls == []
-
-
-# --- how a Tile looks ----------------------------------------------------------
 
 
 def test_a_tile_without_an_icon_is_a_coloured_square_with_its_first_letter():
@@ -165,7 +147,7 @@ def test_a_tile_without_an_icon_is_a_coloured_square_with_its_first_letter():
 
 def test_a_tiles_colour_is_stable_and_a_hex_colour():
     look = tile_look(tile("netflix"))
-    assert look.color == tile_look(tile("netflix", name="Renamed")).color  # follows the id
+    assert look.color == tile_look(tile("netflix", name="Renamed")).color
     assert len(look.color) == 7 and look.color.startswith("#")
     int(look.color[1:], 16)
 
@@ -175,22 +157,16 @@ def test_different_tiles_do_not_all_get_the_same_colour():
     assert len(colours) > 3
 
 
-# --- layout and hint -----------------------------------------------------------
-
-
 def test_columns_fit_the_screen_width_with_sane_limits():
     assert columns_for_width(1920) == 6
-    assert columns_for_width(3840) == 8  # capped so Tiles stay large
-    assert columns_for_width(500) == 2  # never fewer than two
+    assert columns_for_width(3840) == 8
+    assert columns_for_width(500) == 2
 
 
 def test_the_hint_bar_names_only_the_keys_that_work():
     assert "Enter" in HINT
     assert "arrow" in HINT.lower()
     assert "Esc" not in HINT
-
-
-# --- loading the Tiles ---------------------------------------------------------
 
 
 def test_first_run_shows_the_presets_and_keeps_them_in_the_users_file(tmp_path):
@@ -215,9 +191,6 @@ def test_an_unreadable_tiles_file_is_reported_and_left_untouched(tmp_path):
     with pytest.raises(TilesError):
         load_tiles(TilesStore(path))
     assert path.read_text(encoding="utf-8") == "not json"
-
-
-# --- Escape and other keys -----------------------------------------------------
 
 
 @pytest.mark.parametrize("key", ["Escape", "Home", "BackSpace", "F2", "Menu", "a", "Tab"])

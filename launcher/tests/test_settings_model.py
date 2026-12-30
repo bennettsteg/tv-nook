@@ -1,12 +1,3 @@
-"""Tests for the Settings pages' logic: what shows, what each key does.
-
-Seam: the SettingsModel's public interface. Key names go in (the same names GTK
-reports: "Up", "Return", ...); what comes out is the title, the rows (label and
-value text), the selection, the message line, whether Settings is still open, and
-the exact `wpctl` argument lists issued through a FakeRunner with canned PipeWire
-output. No GTK and no PipeWire are involved.
-"""
-
 import pytest
 
 from pipewire_dump import HDMI, PW_DUMP, SPEAKERS, dump, sink
@@ -25,7 +16,6 @@ TWO_OUTPUTS = dump(
 
 
 def make(*, volume="Volume: 0.50\n", outputs=TWO_OUTPUTS):
-    # `volume` and `outputs` may be lists: replies are played in order, one per read.
     fake = FakeRunner()
     for text in [outputs] if isinstance(outputs, str) else outputs:
         fake.answer(PW_DUMP, stdout=text)
@@ -50,7 +40,7 @@ def press(model, *keys):
 
 
 def to_sound(model):
-    press(model, "Return")  # the menu's only choice
+    press(model, "Return")
 
 
 def test_settings_opens_on_a_menu_with_sound_and_back():
@@ -60,7 +50,7 @@ def test_settings_opens_on_a_menu_with_sound_and_back():
     assert model.title == "Settings"
     assert labels(model) == ["Sound", "Back"]
     assert model.selected == 0
-    assert fake.calls == []  # nothing is read until Sound is opened
+    assert fake.calls == []
 
 
 def test_the_sound_page_lists_volume_mute_every_output_and_back():
@@ -83,7 +73,7 @@ def test_the_sound_page_lists_volume_mute_every_output_and_back():
         "Built-in Speakers": "",
         "Back": "",
     }
-    assert sorted(fake.calls) == sorted([PW_DUMP, GET_VOLUME])  # each read once, any order
+    assert sorted(fake.calls) == sorted([PW_DUMP, GET_VOLUME])
 
 
 def test_a_muted_default_output_shows_mute_on():
@@ -104,7 +94,7 @@ def test_the_selection_moves_with_up_and_down_and_stops_at_the_edges():
     press(model, "Down", "Down", "Down")
     assert model.selected == 3
     press(model, "Down", "Down", "Down", "Down")
-    assert model.selected == 4  # Back, the last row
+    assert model.selected == 4
     press(model, "Up")
     assert model.selected == 3
 
@@ -135,7 +125,7 @@ def test_the_volume_row_shows_the_new_level_after_a_change():
 def test_left_and_right_do_nothing_on_other_rows():
     model, fake = make()
     to_sound(model)
-    press(model, "Down", "Down")  # on an output
+    press(model, "Down", "Down")
     fake.calls.clear()
 
     press(model, "Left", "Right")
@@ -162,14 +152,14 @@ def test_enter_on_an_output_makes_it_the_default():
     )
     model, fake = make(outputs=[TWO_OUTPUTS, speakers_default])
     to_sound(model)
-    press(model, "Down", "Down", "Down")  # Built-in Speakers
+    press(model, "Down", "Down", "Down")
 
     press(model, "Return")
 
     assert ["wpctl", "set-default", "51"] in fake.calls
     assert values(model)["Built-in Speakers"] == "Default"
     assert values(model)["HDMI / DisplayPort"] == ""
-    assert model.selected == 3  # the highlight stays where it was
+    assert model.selected == 3
 
 
 def test_a_failing_command_shows_a_message_that_the_next_key_clears():
@@ -196,7 +186,7 @@ def test_pipewire_not_running_shows_a_message_not_a_crash():
     to_sound(model)
 
     assert "Host is down" in model.message
-    assert labels(model)[-1] == "Back"  # there is still a way out
+    assert labels(model)[-1] == "Back"
     assert values(model)["Volume"] == "unknown"
 
 
@@ -234,7 +224,7 @@ def test_the_back_row_does_the_same_as_escape():
     press(model, "Down", "Down", "Down", "Down", "Return")
     assert model.title == "Settings"
 
-    press(model, "Down", "Return")  # menu: Sound, Back
+    press(model, "Down", "Return")
     assert not model.is_open
 
 
@@ -298,12 +288,6 @@ def test_hover_and_click_outside_the_rows_are_ignored(index):
     assert fake.calls == []
 
 
-# --- following the system volume while the Sound page is open --------------------------
-# The remote's volume keys run `wpctl` straight from Sway, so the page can fall behind the
-# system. The window's timer reads the volume on a worker thread (`read_volume`) and hands it
-# back on the main loop (`show_volume`); both are plain calls here.
-
-
 def test_only_the_sound_page_wants_its_volume_followed():
     model, _ = make()
     assert not model.on_sound_page
@@ -353,16 +337,16 @@ def test_a_reading_that_arrives_after_leaving_the_sound_page_is_dropped():
     press(model, "Escape")
 
     assert not model.show_volume(reading, generation)
-    assert labels(model) == ["Sound", "Back"]  # still the menu, not redrawn as Sound
+    assert labels(model) == ["Sound", "Back"]
 
 
 def test_a_reading_older_than_a_change_made_on_the_page_is_dropped():
     model, _ = make(volume=["Volume: 0.50\n", "Volume: 0.50\n", "Volume: 0.55\n"])
     to_sound(model)
-    reading = model.read_volume()  # taken before the key press ...
+    reading = model.read_volume()
     generation = model.sound_generation
 
-    press(model, "Right")  # ... which changes the volume and re-reads it: 55%
+    press(model, "Right")
 
     assert not model.show_volume(reading, generation)
     assert values(model)["Volume"] == "55%"
@@ -371,8 +355,8 @@ def test_a_reading_older_than_a_change_made_on_the_page_is_dropped():
 def test_a_failed_volume_read_is_ignored_without_a_message():
     fake = FakeRunner()
     fake.answer(PW_DUMP, stdout=TWO_OUTPUTS)
-    fake.answer(GET_VOLUME, stdout="Volume: 0.50\n")  # opening the page
-    fake.answer(GET_VOLUME, stderr="no server\n", returncode=1)  # then PipeWire goes away
+    fake.answer(GET_VOLUME, stdout="Volume: 0.50\n")
+    fake.answer(GET_VOLUME, stderr="no server\n", returncode=1)
     model = SettingsModel(Sound(run=fake.run))
     model.open()
     to_sound(model)
@@ -385,14 +369,7 @@ def test_a_failed_volume_read_is_ignored_without_a_message():
     assert values(model)["Volume"] == "50%"
 
 
-# --- the Update row -----------------------------------------------------------------------
-# One row on the menu, then the same "Are you sure?" step as Power (the highlight starts on "No").
-# The update itself runs on the background worker (a download and an install take minutes).
-
-
 class FakeUpdate:
-    """Stands in for update.Update: answers with an Outcome, or raises, and counts the runs."""
-
     def __init__(self, outcome=None, error=None):
         self.outcome = outcome or Outcome(updated=False, version="0.1.3")
         self.error = error
@@ -434,7 +411,7 @@ def test_no_goes_back_to_the_menu_without_updating():
     model, update = make_update()
     press(model, "Down", "Return")
 
-    press(model, "Return")  # the highlighted "No, go back"
+    press(model, "Return")
 
     assert model.title == "Settings"
     assert update.runs == 0
@@ -475,8 +452,6 @@ def test_a_failed_update_shows_why_on_the_menu():
 
 
 class Deferred:
-    """A background worker that holds the job until the test lets it finish."""
-
     def __init__(self):
         self.busy = False
         self.job = None
@@ -501,8 +476,8 @@ def test_while_updating_the_menu_says_so_and_ignores_keys_until_it_ends():
     press(model, "Down", "Return", "Down", "Return")
 
     assert model.message.startswith("Updating TV Nook")
-    assert update.runs == 0  # not run on the main loop; the worker has it
-    press(model, "Up", "Return")  # busy: nothing moves, nothing opens
+    assert update.runs == 0
+    press(model, "Up", "Return")
     assert model.selected == 1 and model.title == "Settings"
 
     worker.finish()

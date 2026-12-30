@@ -1,10 +1,3 @@
-"""Tests for the root update helper's logic (`tvnook/update_helper.py`).
-
-Seam: `main()` and its pieces, with a FakeRunner standing in for curl, dpkg, apt-get and
-systemd-run, so nothing is downloaded or installed. The helper runs as root, so the tests pin
-the exact commands it runs and the things it must refuse.
-"""
-
 import pathlib
 
 import pytest
@@ -15,7 +8,7 @@ from tvnook.paths import UPDATE_FILE
 
 
 def deb_path(work):
-    return str(pathlib.Path(work) / "tv-nook.deb")  # the helper joins paths the same way
+    return str(pathlib.Path(work) / "tv-nook.deb")
 
 
 def dpkg_field(work, field):
@@ -41,7 +34,6 @@ def prepare(work, *, package="tv-nook", version="0.1.4", installed="0.1.3", is_n
 
 @pytest.fixture
 def work(tmp_path):
-    """A stand-in work folder (a path string), so the tests never touch /var/tmp."""
     made = tmp_path / "tv-nook-update-abc123"
     made.mkdir()
     return str(made)
@@ -70,8 +62,6 @@ def test_a_newer_release_is_installed_in_its_own_unit_and_reported(work):
 
     assert answer == "installed 0.1.4"
     (unit,) = [c for c in fake.calls if c[0] == helper.SYSTEMD_RUN]
-    # --wait so its exit status is ours; --pipe so its messages are; a fixed unit name so a
-    # second update cannot start while one runs.
     assert unit == [
         helper.SYSTEMD_RUN,
         "--quiet",
@@ -120,7 +110,6 @@ def test_a_file_that_is_not_the_tv_nook_package_is_never_installed(work):
 
 def test_a_failed_download_says_so_and_installs_nothing(work):
     fake = FakeRunner()
-    # The FakeRunner answers by exact arguments, so spell out the real curl command.
     args = [helper.CURL, "--fail", "--silent", "--show-error", "--location", "--proto", "=https"]
     args += ["--max-time", str(helper.DOWNLOAD_SECONDS), "--output", deb_path(work)]
     args += [helper.RELEASE_URL]
@@ -141,11 +130,7 @@ def test_the_work_folder_is_deleted_whatever_happens(work):
     assert not pathlib.Path(work).exists()
 
 
-# --- the unit's side: `--install FILE` ---------------------------------------------------
-
-
 def downloaded(tmp_path, monkeypatch):
-    """A downloaded package in a work folder of the shape the helper makes itself."""
     monkeypatch.setattr(helper, "WORK_ROOT", str(tmp_path))
     made = tmp_path / "tv-nook-update-abc123"
     made.mkdir()
@@ -176,7 +161,7 @@ def test_install_runs_apt_without_questions_keeping_edited_config_then_restarts(
         [helper.SYSTEMCTL, "try-restart", "tv-nook.service"],
     ]
     assert fake.envs[0]["DEBIAN_FRONTEND"] == "noninteractive"
-    assert "PATH" in fake.envs[0]  # root's own, not the caller's
+    assert "PATH" in fake.envs[0]
 
 
 def test_the_folder_is_deleted_before_the_restart_that_would_end_the_downloader(
@@ -223,9 +208,6 @@ def test_install_refuses_a_file_that_is_not_one_the_helper_downloaded(tmp_path, 
         helper.install(fake.run, str(tmp_path / "tv-nook-update-abc123" / "missing.deb"))
 
     assert fake.calls == []
-
-
-# --- main ---------------------------------------------------------------------------------
 
 
 def test_main_prints_one_line_and_returns_zero(work, capsys, monkeypatch):

@@ -1,5 +1,3 @@
-# TV Nook: lines for the container's config on the PROXMOX HOST.
-#
 # Append these to /etc/pve/lxc/<container id>.conf, then stop and start the container.
 # Run `tv-nook-setup-container --proxmox` inside the container to get this file with the
 # values below filled in (the @NAME@ words), or replace them by hand:
@@ -16,18 +14,10 @@
 # The `devN:` lines need Proxmox 8.1 or newer. They pass one device node each and set its
 # group inside the container, so an unprivileged container can use it. (Older Proxmox:
 # use lxc.mount.entry lines for the nodes and chown them on the host to the mapped gid.)
-#
-# Steps: run `tv-nook-setup-container --proxmox` in the container to print this file and the udev
-# rule filled in, append this file to the container's config on the host, install the rule and
-# reload udev, restart the container, then run `sudo tv-nook-setup-container` again. The device
-# lines set a group so an unprivileged container can use each node; the container's own group ids
-# are read with `getent`, so none is ever copied from another machine.
 
-# Graphics (the GPU) for Sway and Brave.
 dev0: /dev/dri/card0,gid=@VIDEO_GID@
 dev1: /dev/dri/renderD128,gid=@RENDER_GID@
 
-# HDMI sound: the mixer (for unmute and level) and the playback device.
 dev2: /dev/snd/controlC@HDMI_CARD@,gid=@AUDIO_GID@
 dev3: /dev/snd/pcmC@HDMI_CARD@D@HDMI_DEVICE@p,gid=@AUDIO_GID@
 dev4: /dev/snd/timer,gid=@AUDIO_GID@
@@ -38,8 +28,6 @@ lxc.cgroup2.devices.allow: c 226:* rwm
 lxc.cgroup2.devices.allow: c 116:* rwm
 lxc.cgroup2.devices.allow: c 13:* rwm
 
-# Keyboards and the remote: share the host's /dev/input folder. Who may read the event files
-# is set by the udev rule (99-tv-nook-remote.rules.example).
 lxc.mount.entry: /dev/input dev/input none bind,optional,create=dir
 
 # The host's udev database, read-only, shared at a spare place inside the container. The

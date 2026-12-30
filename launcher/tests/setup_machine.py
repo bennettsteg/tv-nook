@@ -1,11 +1,3 @@
-"""A scratch machine for the shell setup commands (shared by the two test files).
-
-`Machine(tmp_path, script)` builds a scratch folder used as DPKG_ROOT (every file the command
-writes lands there) plus stand-in commands (`mount`, `amixer`, `alsactl`, `getent` ...) that
-only write to a log, and runs the given script in it. Used by `test_setup_hardware.py` (the
-full-machine setup) and `test_setup_container.py` (the container-only setup).
-"""
-
 import os
 import shutil
 import subprocess
@@ -40,9 +32,7 @@ def posix(path):
 
 
 STAND_INS = {
-    # getent passwd|group NAME: answers from the scratch folder's little databases.
     "getent": 'grep -m1 "^$2:" "$STATE/$1" || exit 2',
-    # id -nG USER: the groups the user is in; anything else is the real id.
     "id": 'if [ "$1" = "-nG" ]; then cat "$STATE/user-groups"; else exec /usr/bin/id "$@"; fi',
     "systemd-detect-virt": (
         'if [ "$(cat "$STATE/virt")" = none ]; then echo none; exit 1; fi; cat "$STATE/virt"'
@@ -50,7 +40,6 @@ STAND_INS = {
     "mountpoint": 'test -e "$STATE/mounted"',
     "mount": 'touch "$STATE/mounted"',
     "umount": 'rm -f "$STATE/mounted"',
-    # amixer -c N scontrols prints the card's controls; sset only gets logged.
     "amixer": 'if [ "$3" = scontrols ]; then cat "$STATE/amixer-$2" || exit 1; fi',
     "alsactl": "true",
     "chown": "true",
@@ -59,8 +48,6 @@ STAND_INS = {
 
 
 class Machine:
-    """A scratch root plus stand-in commands, and a way to run a setup command in it."""
-
     def __init__(self, tmp_path, script):
         self.script = script
         self.root = tmp_path / "root"
@@ -128,7 +115,6 @@ class Machine:
         return [line for line in self.calls() if line.startswith(name + " ")]
 
     def listing(self):
-        """Every file under the root with its content: equal listings mean nothing changed."""
         return {
             path.relative_to(self.root).as_posix(): path.read_bytes()
             for path in sorted(self.root.rglob("*"))

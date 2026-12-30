@@ -1,10 +1,3 @@
-"""The Settings pages' logic with no GTK in it: the menu and what each key does.
-
-The view (settings_view.py) draws `title`, `rows`, `selected` and `message` and forwards keys,
-clicks and hovers here. A page only appears when its worker is given (Wi-Fi is hidden in a
-container). The Wi-Fi password is the only typed input and is never kept.
-"""
-
 from collections.abc import Callable
 from functools import partial
 from typing import NamedTuple
@@ -30,19 +23,18 @@ UPDATE_HINT = (
     "is a new version     Escape: go back"
 )
 
-BACK_KEYS = ("Escape", "BackSpace")  # one level back: page -> menu -> Launcher
+BACK_KEYS = ("Escape", "BackSpace")
 ENTER_KEYS = ("Return", "KP_Enter")
 
 
 class Row(NamedTuple):
     label: str
     value: str = ""
-    action: Callable[[], None] | None = None  # what Enter (or a click) does on the row
-    adjust: Callable[[int], None] | None = None  # what Left (-1) and Right (+1) do on the row
+    action: Callable[[], None] | None = None
+    adjust: Callable[[int], None] | None = None
 
 
 def make_settings(browser, *, run=runner.run, background=None):
-    """The SettingsModel for this machine: Wi-Fi only on bare metal, the rest everywhere."""
     wifi = None if in_container(run) else Wifi(run=run)
     return SettingsModel(
         Sound(run=run),
@@ -58,29 +50,27 @@ class SettingsModel:
     def __init__(
         self, sound=None, *, wifi=None, power=None, browser=None, update=None, background=None
     ):
-        # The Wi-Fi connect (up to a minute) runs here; the default runs it at once.
         self.background = background or Background()
         self.sound = sound or Sound()
         self.wifi = wifi
         self.power = power
         self.browser = browser
         self.update = update
-        self.is_open = False  # whether Settings covers the grid
+        self.is_open = False
         self.title = "Settings"
         self.hint = MENU_HINT
         self.rows = []
         self.selected = 0
         self.message = ""
-        self._current = self._render_menu  # draws the page being shown
-        self._stack = []  # (render, selected) of the pages Back returns to, the menu first
+        self._current = self._render_menu
+        self._stack = []
         self._volume = None
-        self.sound_generation = 0  # counts the Sound page's own reads, to drop older ones
+        self.sound_generation = 0
         self._outputs = []
         self._networks = []
-        self._network = None  # the network whose password is being asked for
+        self._network = None
 
     def open(self):
-        """Show Settings, on its menu."""
         self.is_open = True
         self.message = ""
         self._stack = []
@@ -90,16 +80,13 @@ class SettingsModel:
 
     @property
     def busy(self):
-        """True while a Wi-Fi connect runs in the background: input is ignored until it ends."""
         return self.background.busy
 
     @property
     def typing(self):
-        """True while a password is being asked for: the view's field gets the keys."""
         return self._current == self._render_password
 
     def press(self, key):
-        """A key was pressed. `key` is the GTK key name ("Up", "Return", ...)."""
         if self.busy:
             return
         self.message = ""
@@ -115,14 +102,12 @@ class SettingsModel:
             adjust(+1 if key == "Right" else -1)
 
     def click(self, index):
-        """A row was clicked: select it and do what Enter does on it."""
         if self._valid(index) and not self.busy:
             self.message = ""
             self.selected = index
             self._activate(index)
 
     def hover(self, index):
-        """The pointer moved over a row: select it (does nothing else)."""
         if self._valid(index) and not self.busy:
             self.selected = index
 
@@ -134,7 +119,6 @@ class SettingsModel:
             self.rows[index].action()
 
     def _go(self, render, load=None):
-        """Open a page: `load` (if any) reads what it shows, `render` draws it."""
         self._stack.append((self._current, self.selected))
         self.selected = 0
         self._current = render
@@ -143,7 +127,6 @@ class SettingsModel:
         render()
 
     def _back(self):
-        """One level back, to the page we came from as we left it; out of Settings from the menu."""
         if not self._stack:
             self.is_open = False
             return
@@ -157,14 +140,11 @@ class SettingsModel:
         self.selected = min(self.selected, len(rows) - 1)
 
     def _attempt(self, call, *args):
-        """Run a call; a failure becomes the message line (the first one stays). None on failure."""
         try:
             return call(*args)
         except ActionError as error:
             self.message = self.message or str(error)
             return None
-
-    # -- the menu ---------------------------------------------------------------
 
     def _render_menu(self):
         rows = [Row("Sound", action=partial(self._go, self._render_sound, self._load_sound))]
@@ -179,10 +159,7 @@ class SettingsModel:
         rows.append(Row("Back", action=self._back))
         self._show("Settings", MENU_HINT, rows)
 
-    # -- the Sound page -----------------------------------------------------------
-
     def _load_sound(self):
-        """Read volume and outputs again: the system is the truth."""
         self.sound_generation += 1
         self._volume = self._attempt(self.sound.volume)
         self._outputs = self._attempt(self.sound.outputs) or []
@@ -203,26 +180,17 @@ class SettingsModel:
         rows.append(Row("Back", action=self._back))
         self._show("Sound", SOUND_HINT, rows)
 
-    # The volume can also change outside Settings: the remote's volume keys run `wpctl` from Sway.
-    # While the Sound page shows, the window's timer calls `read_volume` on a worker thread and
-    # `show_volume` on the main loop, so the page follows the system.
-
     @property
     def on_sound_page(self):
-        """True while the Sound page is what Settings shows."""
         return self.is_open and self._current == self._render_sound
 
     def read_volume(self):
-        """The system's Volume now, or None if it cannot be read. Safe on a worker thread."""
         try:
             return self.sound.volume()
-        except ActionError:  # polled twice a second: no message line, just try again next time
+        except ActionError:
             return None
 
     def show_volume(self, volume, generation):
-        """Show a Volume read earlier, if the page still shows the Sound page and nothing newer
-        was read since (`generation` is `sound_generation` when the read started).
-        True when the page changed."""
         if (
             volume is None
             or not self.on_sound_page
@@ -235,17 +203,13 @@ class SettingsModel:
         return True
 
     def _change(self, change, *args):
-        """Change the sound, then re-read it so the page shows what the system really has."""
         self._attempt(change, *args)
         self._load_sound()
         self._render_sound()
 
-    # -- the Wi-Fi page -----------------------------------------------------------
-
     def _load_wifi(self, *, rescan=False):
-        """List the networks (again, if `rescan`)."""
         networks = self._attempt(partial(self.wifi.networks, rescan=rescan))
-        if networks == []:  # listed fine, but nothing in range (None means it failed)
+        if networks == []:
             self.message = "No Wi-Fi networks found."
         self._networks = networks or []
 
@@ -260,8 +224,7 @@ class SettingsModel:
         self._render_wifi()
 
     def _pick(self, network):
-        """Enter on a network: ask for a password, or connect at once if it is open."""
-        if network.in_use:  # already connected
+        if network.in_use:
             return
         if network.secured:
             self._network = network
@@ -275,10 +238,6 @@ class SettingsModel:
         )
 
     def submit_password(self, password):
-        """Enter in the password field: connect. The password goes straight to `nmcli`, never kept.
-
-        On a failure the prompt stays open to try again.
-        """
         if not self.typing or self.busy:
             return
         self.message = ""
@@ -288,7 +247,6 @@ class SettingsModel:
         self._connect(self._network, password)
 
     def _connect(self, network, password):
-        """Connect on the background worker (nmcli can take up to a minute)."""
 
         def work():
             try:
@@ -307,11 +265,9 @@ class SettingsModel:
         if self.typing:
             self._back()
         self.selected = 0
-        self._load_wifi()  # read the networks again: it shows what the system really has
+        self._load_wifi()
         self._render_wifi()
         self.message = f"Connected to {network.ssid}."
-
-    # -- the Power page -----------------------------------------------------------
 
     def _render_power(self):
         reboot = partial(self._confirm, "Reboot", self.power.reboot, "Rebooting now.")
@@ -324,7 +280,6 @@ class SettingsModel:
         self._show("Power", POWER_HINT, rows)
 
     def _confirm(self, what, do, done):
-        """The "Are you sure?" step; the highlight starts on "No", so a stray Enter is safe."""
         self._go(partial(self._render_confirm, what, do, done))
 
     def _render_confirm(self, what, do, done):
@@ -343,10 +298,7 @@ class SettingsModel:
         self._back()
         self.message = message
 
-    # -- Update -------------------------------------------------------------------
-
     def _render_update_confirm(self):
-        """The same "Are you sure?" step as Power: the highlight starts on "No"."""
         rows = [
             Row("No, go back", action=self._back),
             Row("Yes, update", action=self._start_update),
@@ -354,11 +306,6 @@ class SettingsModel:
         self._show("Are you sure?", UPDATE_HINT, rows)
 
     def _start_update(self):
-        """Update on the background worker (a download and an install take minutes).
-
-        A successful install restarts the whole session, so this Launcher usually ends before the
-        result below is ever shown; "up to date" and failures are shown on the menu.
-        """
 
         def work():
             try:
@@ -366,7 +313,7 @@ class SettingsModel:
             except ActionError as error:
                 return None, str(error)
 
-        self._back()  # to the menu, where the message shows
+        self._back()
         self.message = "Updating TV Nook... this takes a minute or two. Do not turn it off."
         self.background.start(work, self._updated)
 
@@ -379,10 +326,7 @@ class SettingsModel:
         else:
             self.message = f"TV Nook is up to date ({outcome.version})."
 
-    # -- Browser setup ------------------------------------------------------------
-
     def _open_browser_setup(self):
-        """Open the browser's Widevine settings page as the App (see widevine.py)."""
         try:
             self.browser.launch_setup(WIDEVINE_SETTINGS_URL)
         except ActionError as error:
@@ -392,7 +336,6 @@ class SettingsModel:
 
 
 def _describe(network):
-    """The value text of a network row, e.g. "Connected, secured, 82%"."""
     parts = ["Connected"] if network.in_use else []
     parts.append("secured" if network.secured else "open")
     parts.append(f"{network.signal}%")

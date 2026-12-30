@@ -1,12 +1,3 @@
-"""The container setup command, run for real in a scratch folder.
-
-`container/tv-nook-setup-container` is a bash script that only a container (a Proxmox LXC)
-needs: the /run/udev mount in /etc/fstab and the printed Proxmox host lines. Like the hardware
-command it is run with a scratch folder as DPKG_ROOT and stand-in commands first on PATH (see
-`setup_machine.py`). Needs bash (Linux, WSL, Git Bash); skipped where there is none. The sound
-output is tested in `test_setup_hardware.py`.
-"""
-
 import re
 import shutil
 
@@ -24,15 +15,12 @@ def machine(tmp_path):
     return Machine(tmp_path, SCRIPT)
 
 
-# --- Applying -----------------------------------------------------------------------------
-
-
 def test_in_a_container_it_adds_the_udev_mount_to_fstab_and_mounts_it(machine):
     result = machine.run()
 
     assert result.returncode == 0, result.stdout + result.stderr
     fstab = machine.read("etc/fstab")
-    assert fstab.startswith(FSTAB)  # the owner's own lines are left alone
+    assert fstab.startswith(FSTAB)
     assert fstab.count("/mnt/host-udev /run/udev none bind,ro,nofail 0 0") == 1
     assert any("bind,ro" in call and "/mnt/host-udev" in call for call in machine.calls_to("mount"))
 
@@ -56,9 +44,6 @@ def test_it_does_not_touch_the_sound_setup(machine):
     assert machine.calls_to("alsactl") == []
 
 
-# --- Rerunning ----------------------------------------------------------------------------
-
-
 def test_running_it_twice_changes_no_file_and_mounts_nothing_twice(machine):
     machine.run()
     first = machine.listing()
@@ -70,9 +55,6 @@ def test_running_it_twice_changes_no_file_and_mounts_nothing_twice(machine):
     assert machine.listing() == first
     assert machine.calls_to("mount") == mounts
     assert "already" in second.stdout
-
-
-# --- Undoing ------------------------------------------------------------------------------
 
 
 def test_undo_takes_back_the_fstab_block_and_the_mount(machine):
@@ -114,9 +96,6 @@ def test_apply_after_undo_works_again(machine):
     assert machine.read("etc/fstab").count("/run/udev") == 1
 
 
-# --- Problems -----------------------------------------------------------------------------
-
-
 def test_without_the_host_share_it_warns_but_still_writes_the_fstab_block(machine):
     shutil.rmtree(machine.root / "mnt/host-udev")
 
@@ -129,7 +108,7 @@ def test_without_the_host_share_it_warns_but_still_writes_the_fstab_block(machin
     assert "/run/udev" in machine.read("etc/fstab")
 
     (machine.root / "mnt/host-udev").mkdir()
-    machine.run()  # once the host shares it, a rerun mounts it
+    machine.run()
     assert machine.calls_to("mount") != []
 
 
@@ -178,7 +157,6 @@ def test_the_udev_source_is_changeable(machine):
 
 
 def test_a_fstab_block_written_by_the_first_version_is_recognised_not_doubled(machine):
-    # The block was first written by tv-nook-setup-hardware: its markers must keep matching.
     old_block = (
         "# BEGIN tv-nook hardware setup (written by tv-nook-setup-hardware; --undo removes it)\n"
         "/mnt/host-udev /run/udev none bind,ro,nofail 0 0\n"
@@ -191,9 +169,6 @@ def test_a_fstab_block_written_by_the_first_version_is_recognised_not_doubled(ma
     assert machine.read("etc/fstab") == FSTAB + old_block
 
 
-# --- The Proxmox host lines ---------------------------------------------------------------
-
-
 def test_proxmox_lines_use_the_group_ids_found_in_the_container(machine):
     result = machine.run("--proxmox")
 
@@ -203,8 +178,8 @@ def test_proxmox_lines_use_the_group_ids_found_in_the_container(machine):
     assert "dev1: /dev/dri/renderD128,gid=108" in out
     assert "dev2: /dev/snd/controlC0,gid=29" in out
     assert "dev3: /dev/snd/pcmC0D3p,gid=29" in out
-    assert re.search(r"@[A-Z_]+_(GID|CARD|DEVICE|SOURCE|ID)@", out) is None  # all filled in
-    assert machine.calls_to("mount") == []  # printing changes nothing
+    assert re.search(r"@[A-Z_]+_(GID|CARD|DEVICE|SOURCE|ID)@", out) is None
+    assert machine.calls_to("mount") == []
 
 
 def test_other_group_ids_give_other_lines_so_none_are_hardcoded(machine):
@@ -213,13 +188,13 @@ def test_other_group_ids_give_other_lines_so_none_are_hardcoded(machine):
     out = machine.run("--proxmox").stdout
 
     assert "card0,gid=6" in out and "renderD128,gid=7" in out and "controlC0,gid=5" in out
-    assert 'GROUP="100008"' in out  # the host's id for the container's gid 8
+    assert 'GROUP="100008"' in out
 
 
 def test_the_host_id_offset_is_changeable_for_a_custom_idmap(machine):
     out = machine.run("--proxmox", "--host-id-offset", "200000").stdout
 
-    assert 'GROUP="200106"' in out  # container input gid 106 + the offset
+    assert 'GROUP="200106"' in out
     assert 'GROUP="100106"' not in out
 
 

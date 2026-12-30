@@ -1,18 +1,5 @@
 #!/bin/bash
-# tv-nook-setup-hardware: the one-time HDMI sound setup, the same on a mini PC, a VM or a container.
-# It defines a PipeWire output on ALSA hw:CARD,DEVICE in the tv user's home, unmutes the card's
-# controls, stores the level with alsactl, and warns if the tv user lacks a hardware group.
-# Safe to repeat; --undo restores the old ALSA state. (Container-only setup is tv-nook-setup-container.)
-#
-#   sudo tv-nook-setup-hardware [--undo]     options: --card N --device N --volume PERCENT
-#
-# DPKG_ROOT (empty outside tests) prefixes every file path so tests can run it in a scratch folder.
-#
-# It is kept out of the package on purpose, so an upgrade never touches the audio hardware. Options
-# beat tv-nook.conf (TV_HDMI_CARD, TV_HDMI_DEVICE), which beats the defaults 0 and 3. Each step
-# compares with what is there, so a second run changes nothing; hardware problems are warnings and
-# bad options are refused before anything changes.
-#
+# --undo restores the old ALSA state.
 # TODO(hdmi unmute controls): which ALSA controls unmute HDMI on the target GPU? This unmutes every
 #   IEC958, Master and PCM control the card lists. If sound stays silent, run
 #   `amixer -c CARD scontrols` and narrow or extend CONTROLS_PATTERN below.
@@ -22,18 +9,16 @@ set -euo pipefail
 root="${DPKG_ROOT:-}"
 root="${root%/}"
 
-# Defaults, overridden by the config file and then by the options (they match config/tv-nook.conf).
 TV_USER="tv"
 TV_HDMI_CARD="0"
 TV_HDMI_DEVICE="3"
 
 volume="100"
 mode="apply"
-# The ALSA controls that are unmuted (volume is set only on the ones that have one).
 CONTROLS_PATTERN='^(IEC958|Master|PCM)$'
 
-warnings=0  # counted so the end can say "finished with N warnings"
-tmpfiles=()  # temporary files to delete on exit
+warnings=0
+tmpfiles=()
 
 say() {
     echo "tv-nook-setup: $*"
@@ -55,7 +40,7 @@ cleanup() {
         rm -f -- "${file}"
     done
 }
-trap cleanup EXIT  # runs however the script ends
+trap cleanup EXIT
 
 usage() {
     cat <<'EOF'
@@ -73,8 +58,6 @@ options:
 Card and device numbers come from `aplay -l`. In a container, see also tv-nook-setup-container.
 EOF
 }
-
-# --- Options -----------------------------------------------------------------------
 
 override_card=""
 override_device=""
@@ -108,27 +91,19 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-# --- Configuration -----------------------------------------------------------------
-
 conf="${root}/etc/tv-nook/tv-nook.conf"
 if [ -f "${conf}" ]; then
-    # Plain KEY="value" lines, valid shell on purpose (see config/tv-nook.conf).
     # shellcheck source=/dev/null
     . "${conf}"
 fi
 [ -z "${override_card}" ] || TV_HDMI_CARD="${override_card}"
 [ -z "${override_device}" ] || TV_HDMI_DEVICE="${override_device}"
 
-# These values end up in a config file and in commands: refuse a bad one before changing anything.
 [[ "${TV_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "TV_USER in ${conf} is not a valid user name"
 [[ "${TV_HDMI_CARD}" =~ ^[0-9]{1,2}$ ]] || die "the sound card must be a number like 0 (see aplay -l)"
 [[ "${TV_HDMI_DEVICE}" =~ ^[0-9]{1,2}$ ]] || die "the sound device must be a number like 3 (see aplay -l)"
 [[ "${volume}" =~ ^([0-9]|[1-9][0-9]|100)$ ]] || die "--volume must be a whole number from 0 to 100"
 
-# --- Helpers -----------------------------------------------------------------------
-
-# replace_file TEMPFILE DEST MODE: move TEMPFILE over DEST unless the content is the same.
-# Returns 0 when DEST changed, 1 when it was already right.
 replace_file() {
     local tmp="${1}" dest="${2}" mode="${3}"
     if [ -f "${dest}" ] && [ ! -L "${dest}" ] && cmp -s -- "${tmp}" "${dest}"; then
@@ -151,9 +126,6 @@ require_root() {
     fi
 }
 
-# --- The HDMI sound output ---------------------------------------------------------
-
-# Setup runs as root but the sound output belongs in the tv user's home.
 tv_uid=""
 tv_gid=""
 tv_home=""
@@ -174,7 +146,6 @@ sink_file() {
     echo "$(sink_dir)/50-tv-nook-hdmi.conf"
 }
 
-# make_user_dirs: create the sound output folders, each owned by the tv user.
 make_user_dirs() {
     local path="${root}${tv_home}" part
     for part in .config pipewire pipewire.conf.d; do
@@ -186,7 +157,6 @@ make_user_dirs() {
     done
 }
 
-# write_sink_config: write the PipeWire output definition; returns 0 when the file changed.
 write_sink_config() {
     local dest tmp
     dest="$(sink_file)"
@@ -215,8 +185,6 @@ EOF
     return 1
 }
 
-# --- ALSA: unmute, set the level, store it -----------------------------------------
-
 state_dir="${root}/var/lib/tv-nook/hardware-setup"
 alsa_state="${root}/var/lib/alsa/asound.state"
 alsa_backup="${state_dir}/asound.state.before"
@@ -228,7 +196,6 @@ unmute_and_store() {
         return 0
     fi
 
-    # Keep the old ALSA state once, so --undo can put it back.
     if [ -f "${alsa_state}" ] && [ ! -e "${alsa_backup}" ]; then
         mkdir -p -- "${state_dir}"
         cp -p -- "${alsa_state}" "${alsa_backup}"
@@ -278,8 +245,6 @@ restore_alsa() {
     fi
 }
 
-# --- Modes -------------------------------------------------------------------------
-
 apply() {
     find_user
 
@@ -311,7 +276,6 @@ apply() {
 }
 
 undo() {
-    # The user may be gone by now; the ALSA part of the undo does not need it.
     if getent passwd "${TV_USER}" >/dev/null; then
         find_user
     else

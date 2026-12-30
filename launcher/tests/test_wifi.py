@@ -1,11 +1,3 @@
-"""Tests for Wifi: the `nmcli` calls behind the Settings Wi-Fi page.
-
-Seam: the Wifi class's public interface. A FakeRunner stands in for the subprocess
-boundary: canned `nmcli --terse` output goes in; what comes out is the list of networks
-and the exact argument lists issued to the runner (always a list, so no shell is used).
-No NetworkManager is involved.
-"""
-
 import pytest
 
 from tvnook.fake_runner import FakeRunner
@@ -19,8 +11,8 @@ CANNED = (
     " :Cafe\\: Free:--:40\n"
     "*:HomeNet:WPA2:82\n"
     " :Neighbour:WPA1 WPA2:55\n"
-    " :HomeNet:WPA2:60\n"  # a second access point of the same network
-    " ::WPA2:70\n"  # a hidden network: no name to show
+    " :HomeNet:WPA2:60\n"
+    " ::WPA2:70\n"
 )
 
 
@@ -72,7 +64,7 @@ def test_a_rescan_asks_for_one_before_listing_and_survives_it_failing():
     networks = wifi.networks(rescan=True)
 
     assert fake.calls == [RESCAN, LIST]
-    assert networks  # the list still came back
+    assert networks
 
 
 def connect_call(ssid, *password):

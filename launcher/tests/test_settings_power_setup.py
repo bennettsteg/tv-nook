@@ -1,11 +1,3 @@
-"""Tests for the Settings Power page, the Browser setup button and which pages show.
-
-Seam: the SettingsModel's public interface through key names, with Power and Browser on
-a FakeRunner (as in test_settings_model.py), plus `make_settings()` for the container
-rule. What comes out is the rows, the message, and the exact `systemctl`, Brave and
-`systemd-detect-virt` argument lists. No GTK, systemd or Brave is involved.
-"""
-
 import pytest
 
 from tvnook.browser import Browser, default_data_dir
@@ -43,7 +35,7 @@ def press(model, *keys):
 
 
 def to_power(model):
-    press(model, "Down", "Return")  # the menu is Sound, Power, Back
+    press(model, "Down", "Return")
 
 
 def test_the_power_page_lists_reboot_power_off_and_back():
@@ -67,10 +59,10 @@ def test_reboot_and_power_off_each_ask_are_you_sure_before_running_anything(down
 
     assert model.title == "Are you sure?"
     assert labels(model) == ["No, go back", yes]
-    assert model.selected == 0  # the safe answer is highlighted
+    assert model.selected == 0
     assert fake.calls == []
 
-    press(model, "Down", "Return")  # Yes
+    press(model, "Down", "Return")
 
     assert fake.calls == [command]
 
@@ -79,7 +71,7 @@ def test_a_stray_enter_on_the_confirmation_does_not_run_anything():
     model, fake = make()
     to_power(model)
 
-    press(model, "Return", "Return")  # Reboot, then Enter on the highlighted "No"
+    press(model, "Return", "Return")
 
     assert fake.calls == []
     assert model.title == "Power"
@@ -89,7 +81,7 @@ def test_a_stray_enter_on_the_confirmation_does_not_run_anything():
 def test_escape_on_the_confirmation_goes_back_to_the_power_page_on_the_same_row():
     model, fake = make()
     to_power(model)
-    press(model, "Down", "Return")  # Power off
+    press(model, "Down", "Return")
 
     press(model, "Escape")
 
@@ -147,9 +139,6 @@ def test_the_power_page_is_not_in_the_menu_without_a_power():
     assert labels(model) == ["Sound", "Back"]
 
 
-# --- Browser setup ----------------------------------------------------------------
-
-
 def test_the_browser_setup_button_opens_the_widevine_settings_page():
     model, fake = make(power=False, browser=True)
     assert labels(model) == ["Sound", "Browser setup", "Back"]
@@ -168,7 +157,7 @@ def test_the_browser_setup_button_opens_the_widevine_settings_page():
             "--class=tv-nook-setup",
         ],
     ]
-    assert model.is_open  # Settings is still there underneath, as with any App
+    assert model.is_open
 
 
 def test_a_browser_that_cannot_be_started_shows_a_message_not_a_crash():
@@ -193,9 +182,6 @@ def test_the_menu_order_is_sound_wifi_power_browser_setup_back():
     model.open()
 
     assert labels(model) == ["Sound", "Wi-Fi", "Power", "Browser setup", "Back"]
-
-
-# --- which pages show -------------------------------------------------------------
 
 
 def menu_of(*, detect_stdout, detect_code):

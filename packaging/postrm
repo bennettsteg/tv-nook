@@ -1,10 +1,4 @@
 #!/bin/bash
-# Package postrm: on remove it deletes what TV Nook generated outside the package's files (the
-# browser Policy, the sudoers and polkit rules, the service and seatd drop-ins); on purge it
-# tidies leftovers. Neither touches the `tv` user, its home, the Tiles, or the setup commands' work.
-# Remove also deletes the sudoers and polkit rules, so a removed package leaves no root right
-# behind, and says so when it deletes the Policy (Brave is then unrestricted). Purge also deletes
-# the conffiles, so edits to tv-nook.conf and sway.conf go.
 
 set -e
 
@@ -16,7 +10,7 @@ systemd_running() {
 }
 
 case "${1}" in
-    remove)  # generated files only; the package's own files are removed by dpkg
+    remove)
         policy="${root}/etc/brave/policies/managed/tv-nook.json"
         if [ -e "${policy}" ] || [ -L "${policy}" ]; then
             rm -f -- "${policy}"
@@ -33,7 +27,7 @@ case "${1}" in
             systemctl daemon-reload || true
         fi
         ;;
-    purge)  # the conffiles themselves are deleted by dpkg; this clears dpkg's leftover copies
+    purge)
         rm -f -- "${root}"/etc/tv-nook/*.dpkg-old "${root}"/etc/tv-nook/*.dpkg-dist \
             "${root}"/etc/tv-nook/*.dpkg-new "${root}"/etc/tv-nook/*.dpkg-bak
         rmdir --ignore-fail-on-non-empty -- "${root}/etc/tv-nook" 2>/dev/null || true
