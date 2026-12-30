@@ -158,7 +158,7 @@ def test_install_runs_apt_without_questions_keeping_edited_config_then_restarts(
             "DPkg::Lock::Timeout=120",
             str(deb),
         ],
-        [helper.SYSTEMCTL, "try-restart", "tv-nook.service"],
+        [helper.SYSTEMCTL, "restart", "tv-nook.service"],
     ]
     assert fake.envs[0]["DEBIAN_FRONTEND"] == "noninteractive"
     assert "PATH" in fake.envs[0]
@@ -178,7 +178,7 @@ def test_the_folder_is_deleted_before_the_restart_that_would_end_the_downloader(
 
     helper.install(run, str(deb))
 
-    assert seen == [("install", True), ("try-restart", False)]
+    assert seen == [("install", True), ("restart", False)]
 
 
 def test_a_failed_install_does_not_restart_and_reports_apts_first_line(tmp_path, monkeypatch):

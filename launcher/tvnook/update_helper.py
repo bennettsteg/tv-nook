@@ -106,7 +106,7 @@ def install(run, deb):
         )
     finally:
         shutil.rmtree(deb.parent, ignore_errors=True)
-    _check(run, [SYSTEMCTL, "try-restart", SERVICE], "Installed, but the restart failed")
+    _check(run, [SYSTEMCTL, "restart", SERVICE], "Installed, but the restart failed")
 
 
 def _require_ours(deb):

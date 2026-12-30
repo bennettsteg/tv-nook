@@ -69,10 +69,12 @@ class SettingsModel:
         self._outputs = []
         self._networks = []
         self._network = None
+        self._version = ""
 
     def open(self):
         self.is_open = True
         self.message = ""
+        self._version = self.update.version() if self.update is not None else ""
         self._stack = []
         self.selected = 0
         self._current = self._render_menu
@@ -155,7 +157,8 @@ class SettingsModel:
         if self.browser is not None:
             rows.append(Row("Browser setup", action=self._open_browser_setup))
         if self.update is not None:
-            rows.append(Row("Update", action=partial(self._go, self._render_update_confirm)))
+            action = partial(self._go, self._render_update_confirm)
+            rows.append(Row("Update", self._version, action))
         rows.append(Row("Back", action=self._back))
         self._show("Settings", MENU_HINT, rows)
 

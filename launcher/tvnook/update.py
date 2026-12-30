@@ -5,6 +5,7 @@ from tvnook.paths import UPDATE_FILE
 from tvnook.runner import ActionError, describe_failure
 
 UPDATE_SECONDS = 1800
+VERSION_COMMAND = ["dpkg-query", "-W", "-f=${Version}", "tv-nook"]
 
 
 class UpdateError(ActionError):
@@ -20,6 +21,10 @@ class Update:
     def __init__(self, *, run=runner.run, helper_file=UPDATE_FILE):
         self._run = run
         self._helper_file = helper_file
+
+    def version(self):
+        result = self._run(VERSION_COMMAND, timeout=10)
+        return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else ""
 
     def run(self):
         result = self._run(["sudo", "-n", self._helper_file], timeout=UPDATE_SECONDS)

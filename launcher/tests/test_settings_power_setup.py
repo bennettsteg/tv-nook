@@ -6,6 +6,7 @@ from tvnook.container import DETECT
 from tvnook.fake_runner import FakeRunner
 from tvnook.power import Power
 from tvnook.settings_model import SettingsModel, make_settings
+from tvnook.update import VERSION_COMMAND
 
 REBOOT = ["systemctl", "reboot"]
 POWEROFF = ["systemctl", "poweroff"]
@@ -198,7 +199,7 @@ def test_on_bare_metal_every_page_shows():
     menu, fake = menu_of(detect_stdout="none\n", detect_code=1)
 
     assert menu == ["Sound", "Wi-Fi", "Power", "Browser setup", "Update", "Back"]
-    assert fake.calls == [DETECT]
+    assert fake.calls == [DETECT, VERSION_COMMAND]
 
 
 def test_in_a_container_the_wifi_page_is_hidden_but_the_rest_stays():

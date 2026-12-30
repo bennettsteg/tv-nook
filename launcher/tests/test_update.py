@@ -2,7 +2,7 @@ import pytest
 
 from tvnook.fake_runner import FakeRunner
 from tvnook.paths import UPDATE_FILE
-from tvnook.update import Outcome, Update, UpdateError
+from tvnook.update import VERSION_COMMAND, Outcome, Update, UpdateError
 
 COMMAND = ["sudo", "-n", UPDATE_FILE]
 
@@ -71,3 +71,18 @@ def test_an_answer_that_cannot_be_read_is_an_error_not_a_guess(stdout):
 
     with pytest.raises(UpdateError, match="cannot read"):
         update.run()
+
+
+def test_the_installed_version_comes_from_the_package_database():
+    fake = FakeRunner()
+    fake.answer(VERSION_COMMAND, stdout="0.1.5\n")
+
+    assert Update(run=fake.run).version() == "0.1.5"
+    assert fake.calls == [VERSION_COMMAND]
+
+
+def test_a_version_that_cannot_be_read_is_blank():
+    fake = FakeRunner()
+    fake.answer(VERSION_COMMAND, stderr="no packages found", returncode=1)
+
+    assert Update(run=fake.run).version() == ""

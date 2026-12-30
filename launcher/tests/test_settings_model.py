@@ -370,10 +370,14 @@ def test_a_failed_volume_read_is_ignored_without_a_message():
 
 
 class FakeUpdate:
-    def __init__(self, outcome=None, error=None):
+    def __init__(self, outcome=None, error=None, version="0.1.3"):
         self.outcome = outcome or Outcome(updated=False, version="0.1.3")
         self.error = error
+        self.installed = version
         self.runs = 0
+
+    def version(self):
+        return self.installed
 
     def run(self):
         self.runs += 1
@@ -394,6 +398,18 @@ def test_the_menu_offers_update_only_when_there_is_an_updater():
 
     assert labels(model) == ["Sound", "Update", "Back"]
     assert labels(make()[0]) == ["Sound", "Back"]
+
+
+def test_the_update_row_shows_the_installed_version_and_no_other_row_does():
+    model, _ = make_update(version="0.1.5")
+
+    assert values(model) == {"Sound": "", "Update": "0.1.5", "Back": ""}
+
+
+def test_the_update_row_has_no_version_when_it_cannot_be_read():
+    model, _ = make_update(version="")
+
+    assert values(model)["Update"] == ""
 
 
 def test_update_asks_are_you_sure_first_with_no_highlighted_and_runs_nothing():
