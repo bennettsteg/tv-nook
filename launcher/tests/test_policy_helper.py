@@ -1,10 +1,3 @@
-"""Tests for the root Policy helper, driven through its entry point.
-
-The seam: a Tiles file and a static base Policy in a temporary directory ->
-`main()` -> the generated Policy file. Every test runs the real helper and
-reads the generated Policy back as JSON. Nothing here looks inside the modules.
-"""
-
 import json
 import os
 from pathlib import Path
@@ -47,7 +40,6 @@ def test_blocks_everything_and_allows_the_domains_of_all_tiles(paths, store):
     assert policy["URLBlocklist"] == ["*"]
     for entry in ["youtube.com", "google.com", "bbc.co.uk", "foo.github.io", "192.168.1.20:8096"]:
         assert entry in policy["URLAllowlist"]
-    # bbc.co.uk allows the BBC only, never all of .co.uk; foo.github.io never all of github.io
     assert "co.uk" not in policy["URLAllowlist"]
     assert "github.io" not in policy["URLAllowlist"]
 
@@ -60,7 +52,7 @@ def test_without_a_tiles_file_the_presets_are_used(paths):
     allowlist = generated(paths)["URLAllowlist"]
     for entry in ["youtube.com", "netflix.com", "twitch.tv", "primevideo.com"]:
         assert entry in allowlist
-    assert not paths.tiles.exists()  # the helper only reads Tiles, it never creates the file
+    assert not paths.tiles.exists()
 
 
 def test_shields_are_enabled_for_every_tile_site(paths, store):
@@ -96,18 +88,12 @@ def test_policy_has_the_fixed_privacy_and_popup_settings(paths):
     assert policy["MetricsReportingEnabled"] is False
 
 
-def test_policy_allows_the_browser_settings_pages_for_widevine_setup(paths):
+# data: is for stream players, which load a data: iframe to detect sandboxing and complain if it is blocked.
+@pytest.mark.parametrize("entry", ["brave://settings", "brave://components", "data:"])
+def test_policy_allows_the_static_entries_of_the_base(paths, entry):
     assert main([], paths=paths) == 0
 
-    allowlist = generated(paths)["URLAllowlist"]
-    assert "brave://settings" in allowlist
-    assert "brave://components" in allowlist
-
-
-def test_policy_allows_data_frames_for_stream_player_sandbox_checks(paths):
-    assert main([], paths=paths) == 0
-
-    assert "data:" in generated(paths)["URLAllowlist"]
+    assert entry in generated(paths)["URLAllowlist"]
 
 
 def test_policy_never_disables_the_sandbox(paths):
@@ -136,9 +122,8 @@ def test_generated_policy_is_the_static_base_merged_with_the_tiles(paths, store,
 
     policy = generated(paths)
     assert policy["SomeFixedSetting"] == 7
-    assert policy["URLAllowlist"][0] == "brave://settings"  # base entries come first
+    assert policy["URLAllowlist"][0] == "brave://settings"
     assert "bbc.co.uk" in policy["URLAllowlist"]
-    # the base is a separate file and the helper never rewrites it
     assert json.loads(base.read_text(encoding="utf-8"))["URLAllowlist"] == ["brave://settings"]
 
 
@@ -270,7 +255,7 @@ def test_a_failed_write_leaves_the_old_policy_and_no_temporary_files(paths, stor
     def power_cut(*_args, **_kwargs):
         raise OSError("power cut")
 
-    monkeypatch.setattr(os, "replace", power_cut)  # the one fault we inject
+    monkeypatch.setattr(os, "replace", power_cut)
     assert main([], paths=paths) == 1
     monkeypatch.undo()
 

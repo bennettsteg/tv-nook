@@ -54,13 +54,6 @@ comment of `container/tv-nook-setup-container`; the steps are in `container/prox
 If your remote has its own USB receiver, put its ids (from `lsusb` on the host) in
 `TV_REMOTE_VENDOR_ID` and `TV_REMOTE_PRODUCT_ID` in `/etc/tv-nook/tv-nook.conf`.
 
-## How to use
-
-This app was created for use with alternatives to regular streaming sites. To get started with finding some sources you can visit [fmhy.net/video](https://fmhy.net/video) have fun sailing the high seas and stay safe 🏴‍☠️
-
-#### Small Note on Sports Streaming:
-Sports streams often play inside iframes hosted on other domains, which TV Nook blocks by default ("blocked by your organization"). TV Nook already allows `data:` frames, which many players use to check for sandboxing. For the rest, find the domains on a desktop browser: open the stream, press F12, go to **Network**, filter by **Doc**, and note the domains. Then add them to the Tile's **Extra allowed domains** and reopen the App.
-
 ## Updating
 
 On the machine, open **Settings > Update**, answer the "Are you sure?" question with Yes and wait. It
@@ -70,6 +63,13 @@ Tiles, logins and edited `/etc/tv-nook` files are kept. It needs internet, and t
 it is explained in `docs/adr/0004-update-from-settings-with-a-second-root-helper.md`. Running the
 install command again does the same from a terminal.
 
+## How to use
+
+TV Nook is meant for alternatives to regular streaming sites. To find some sources, visit [fmhy.net/video](https://fmhy.net/video). Have fun sailing the high seas and stay safe 🏴‍☠️
+
+### Sports streams
+
+Sports streams often play inside iframes on other domains, which TV Nook blocks ("blocked by your organization"). To find those domains, open the stream in a desktop browser, press F12, go to **Network**, filter by **Doc** and note the domains. Add them to the Tile's **Extra allowed domains** and reopen the App.
 
 ## Install from a checkout
 
