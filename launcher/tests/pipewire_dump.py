@@ -1,11 +1,3 @@
-"""A canned `pw-dump` listing for the Sound tests.
-
-`pw-dump` prints one JSON array holding every PipeWire object: devices, nodes, ports,
-links and metadata. Only the parts the code reads are filled in here.
-
-    dump(sink(50, HDMI, "HDMI / DisplayPort"), default=HDMI)
-"""
-
 import json
 
 PW_DUMP = ["pw-dump"]
@@ -26,7 +18,6 @@ def _entry(key, name):
 
 
 def metadata(default=None, configured=None):
-    """The `default` metadata object, which says which sink is the default one."""
     entries = []
     if default is not None:
         entries.append(_entry("default.audio.sink", default))
@@ -41,5 +32,4 @@ def metadata(default=None, configured=None):
 
 
 def dump(*objects, default=None, configured=None):
-    """The text `pw-dump` would print for `objects`, plus the default-sink metadata."""
     return json.dumps([*objects, metadata(default, configured)])

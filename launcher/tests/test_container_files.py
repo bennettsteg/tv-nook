@@ -1,12 +1,3 @@
-"""The container-only files, read as text (they run on plain Windows).
-
-Everything that only a container needs lives in `container/`: the container setup command and the
-Proxmox host examples. The behaviour of the command is in `test_setup_container.py`. These check
-what can be seen in the files: the examples hardcode no group id, the package ships the command
-and the examples but never runs it, the command downloads nothing and holds no sound code, and
-nothing container-only is left outside `container/`.
-"""
-
 import re
 from pathlib import Path
 
@@ -30,12 +21,12 @@ def test_the_examples_cover_the_host_side_the_spec_lists():
     lxc = text(EXAMPLES / "lxc.conf.example")
     rules = text(EXAMPLES / "99-tv-nook-remote.rules.example")
 
-    assert re.search(r"^dev\d+: /dev/dri/", lxc, re.M)  # device lines
+    assert re.search(r"^dev\d+: /dev/dri/", lxc, re.M)
     assert re.search(r"^dev\d+: /dev/snd/", lxc, re.M)
     assert re.search(r"^lxc\.cgroup2\.devices\.allow: ", lxc, re.M)
-    assert re.search(r"^lxc.mount.entry: /dev/input ", lxc, re.M)  # /dev/input mount
-    assert re.search(r"^lxc.mount.entry: /run/udev ", lxc, re.M)  # /run/udev mount
-    assert 'SUBSYSTEM=="input"' in rules and "idVendor" in rules  # udev rule for the remote
+    assert re.search(r"^lxc.mount.entry: /dev/input ", lxc, re.M)
+    assert re.search(r"^lxc.mount.entry: /run/udev ", lxc, re.M)
+    assert 'SUBSYSTEM=="input"' in rules and "idVendor" in rules
 
 
 def test_the_package_ships_the_container_command_and_the_examples():
@@ -47,7 +38,6 @@ def test_the_package_ships_the_container_command_and_the_examples():
 
 
 def test_no_package_script_ever_runs_the_container_setup():
-    # An upgrade must never touch fstab.
     for name in ("postinst", "prerm", "postrm", "tv-nook-install", "tv-nook.service"):
         assert "setup-container" not in code(REPO / "packaging" / name), name
 
@@ -61,7 +51,6 @@ def test_the_command_does_not_hardcode_group_ids_or_download_anything():
 
 
 def test_the_container_setup_holds_no_sound_code():
-    # The sound output is not container-specific: it lives in packaging/tv-nook-setup-hardware.
     body = code(SCRIPT)
 
     for word in ("amixer", "alsactl", "pipewire", "asound"):

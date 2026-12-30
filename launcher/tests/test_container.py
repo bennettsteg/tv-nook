@@ -1,11 +1,3 @@
-"""Tests for container detection: `systemd-detect-virt --container`.
-
-Seam: `in_container(run)` with a FakeRunner standing in for the subprocess boundary.
-What comes out is a yes or no, and the exact argument list issued. The Wi-Fi page is
-shown only on a plain "no"; anything unclear counts as a container, so the viewer is
-never shown a page that cannot work.
-"""
-
 import pytest
 
 from tvnook.container import DETECT, in_container

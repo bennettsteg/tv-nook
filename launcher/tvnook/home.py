@@ -1,10 +1,3 @@
-"""The Home command: closes the running App and shows the Launcher (ADR-0001).
-
-Run by a Sway key binding. It asks every non-Launcher window to close, waits up to 3 seconds, then
-has the Browser quit or force-kill any leftover Brave so its audio stops too. If only the Launcher
-is present it does nothing.
-"""
-
 import sys
 import time
 
@@ -19,27 +12,24 @@ def _other_windows(sway):
 
 
 def home(sway, browser, *, sleep=time.sleep, timeout=3.0, interval=0.5):
-    """Go Home. Returns "already home", "closed" or "forced" (Brave had to be killed)."""
     others = _other_windows(sway)
-    if not others:  # only the Launcher is open, so a second Home press does nothing
+    if not others:
         return "already home"
     for window in others:
         sway.close(window)
 
     left = others
-    for _ in range(max(1, int(timeout / interval))):  # wait up to `timeout` seconds
+    for _ in range(max(1, int(timeout / interval))):
         sleep(interval)
         left = _other_windows(sway)
         if not left:
             break
 
-    # Windows are gone (or refused to go): either way make sure no Brave lingers.
     browser_outcome = browser.close()
     return "forced" if left or browser_outcome == "forced" else "closed"
 
 
 def main(run=runner.run, sleep=time.sleep, config_path=DEFAULT_PATH):
-    """Entry point. Returns the exit code: 0 when done, 1 with a message on stderr."""
     try:
         config = load_config(config_path)
         browser = Browser(config, default_data_dir(config), run=run, sleep=sleep)

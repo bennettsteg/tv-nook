@@ -1,9 +1,3 @@
-"""Tests for the subprocess boundary: the one function that runs external commands.
-
-Seam: `run(args)` and the `FakeRunner` that stands in for it. These use the real
-operating system only through the Python interpreter, so they run on plain Windows.
-"""
-
 import sys
 
 import pytest
@@ -35,7 +29,6 @@ def test_run_refuses_an_empty_command():
 
 
 def test_shell_characters_are_passed_through_as_plain_text():
-    # If a shell were involved, `;` would start a second command.
     result = run([sys.executable, "-c", "import sys; print(sys.argv[1])", "a; echo injected"])
 
     assert result.stdout.strip() == "a; echo injected"

@@ -1,10 +1,3 @@
-"""Tests for the configuration file, read through `load_config(path)`.
-
-Seam: a config file in a temporary folder -> a Config. The shipped file in
-`config/` is also read, both from Python and from a real shell, to prove the two
-readers agree.
-"""
-
 import re
 import shutil
 import subprocess
@@ -64,7 +57,7 @@ def test_an_empty_tty_is_allowed_for_containers(tmp_path):
     "line",
     [
         "this is not a setting",
-        'TV_USER="a$HOME"',  # a shell would expand it, Python would not: refuse both
+        'TV_USER="a$HOME"',
         "TV_USER=`whoami`",
         "TV_USER=Bad User",
         "TV_TTY=console",
@@ -103,8 +96,6 @@ def test_the_shipped_file_reads_the_same_in_a_shell():
 
 
 def test_the_shell_scripts_check_every_setting_with_the_same_pattern_as_config_py():
-    # tv-nook-install, tv-nook-setup-hardware and tv-nook-setup-container re-check the values they
-    # use in bash; this keeps those patterns and the ones in config.py from drifting apart.
     root = SHIPPED.parent.parent
     check = re.compile(r'\[\[ "\$\{(TV_[A-Z_]+)\}" =~ \^(.*)\$ \]\]')
     seen = 0
@@ -119,4 +110,4 @@ def test_the_shell_scripts_check_every_setting_with_the_same_pattern_as_config_p
             seen += 1
             assert pattern == _SETTINGS[key][1].pattern, (script, key)
 
-    assert seen >= 6  # TV_USER and TV_TTY, then TV_USER and the four hardware settings
+    assert seen >= 6

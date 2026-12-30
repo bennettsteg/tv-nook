@@ -1,10 +1,3 @@
-"""Tests for the Tiles store, driven through its public operations.
-
-The single seam: Tiles file on disk (a temporary directory) -> Allowlist.
-Nothing here pokes at internals; every test uses add/edit/remove/first_run
-and reads back the Tiles and the Allowlist they produce.
-"""
-
 import pytest
 from tldextract.tldextract import ExtractResult
 
@@ -18,7 +11,6 @@ def store(tmp_path):
 
 @pytest.fixture
 def blank(store):
-    """A store whose user has deleted every Tile (including the Presets)."""
     store.first_run()
     for tile in store.load():
         store.remove(tile["id"])
@@ -53,8 +45,6 @@ def test_public_host_contributes_its_registrable_domain(blank):
 
 
 def test_registrable_domain_works_on_tldextract_releases_before_5_3(blank, monkeypatch):
-    # top_domain_under_public_suffix only exists from tldextract 5.3; Ubuntu may ship an older
-    # 5.x, where the same answer is called registered_domain.
     monkeypatch.delattr(ExtractResult, "top_domain_under_public_suffix")
     monkeypatch.setattr(
         ExtractResult,
@@ -71,8 +61,6 @@ def test_registrable_domain_works_on_tldextract_releases_before_5_3(blank, monke
 
 
 def test_private_suffix_section_keeps_hosted_sites_apart(blank):
-    # github.io is in the PSL private section: foo.github.io is its own site,
-    # and must not allow every other GitHub Pages site.
     blank.add("Foo", "https://foo.github.io")
 
     allowlist = blank.allowlist()
@@ -132,7 +120,7 @@ def test_unsafe_or_broken_urls_are_rejected_with_a_clear_message(blank, url, mes
     with pytest.raises(TilesError, match=message):
         blank.add("Bad", url)
 
-    assert blank.load() == []  # nothing was saved
+    assert blank.load() == []
 
 
 def test_a_bad_extra_allowed_domain_is_rejected(blank):
@@ -169,7 +157,6 @@ def test_renaming_a_tile_never_changes_its_id(blank):
     [renamed] = blank.load()
     assert renamed["id"] == "old-name"
     assert renamed["name"] == "New name"
-    # A brand-new Tile called "Old name" must not steal the old id either way.
     assert blank.add("Old name", "https://example.com")["id"] == "old-name-2"
 
 
@@ -210,7 +197,7 @@ def test_removing_a_tile_removes_its_domains(blank):
 def test_tiles_survive_a_new_store_instance(store):
     store.add("Mine", "https://example.com")
 
-    again = TilesStore(store.path)  # e.g. after a restart or an upgrade
+    again = TilesStore(store.path)
 
     assert "mine" in [t["id"] for t in again.load()]
 
@@ -221,7 +208,7 @@ def test_first_run_never_overwrites_the_users_tiles(store):
     store.add("Mine", "https://example.com")
     before = store.path.read_text(encoding="utf-8")
 
-    store.first_run()  # the next boot, or a package upgrade
+    store.first_run()
 
     assert store.path.read_text(encoding="utf-8") == before
     assert "netflix" not in [t["id"] for t in store.load()]
@@ -235,7 +222,6 @@ def test_the_user_owns_the_presets_after_the_copy(store):
     [youtube] = [t for t in store.load() if t["id"] == "youtube"]
     assert youtube["name"] == "My YouTube"
     assert "google.com" not in store.allowlist()
-    # The shipped Presets are untouched: a fresh store still copies the originals.
     other = TilesStore(store.path.parent / "other.json")
     other.first_run()
     assert other.load()[0]["name"] == "YouTube"

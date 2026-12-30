@@ -1,12 +1,3 @@
-"""Tests for Browser setup: opening the browser's Widevine settings page.
-
-Seam: the Browser's public `launch_setup()` with a FakeRunner standing in for the
-subprocess boundary, as in test_browser.py. What comes out is the exact argument list
-issued: the browser opened on its own settings page (never a Tile's web address) in a
-separate Profile that no Tile can have, and never a sandbox flag. Nothing starts a real
-program.
-"""
-
 import pytest
 
 from tvnook.browser import Browser, BrowserError
@@ -23,8 +14,6 @@ SETUP_LAUNCH = [
     "--profile-directory=_setup",
     "--kiosk",
     "--app=brave://settings/extensions",
-    # Brave gives a brave:// page the plain window id "brave-browser", which the one-App watcher
-    # cannot tell from a stray window and closes (seen on the real machine): --class names it.
     "--class=tv-nook-setup",
 ]
 
@@ -59,8 +48,6 @@ def test_launch_setup_opens_the_widevine_page_in_its_own_profile():
 
 
 def test_the_setup_profile_can_never_be_a_tile_id():
-    # Tile ids are lowercase letters, digits and hyphens (see tiles.py), so no Tile has
-    # this Profile and the setup window never mixes with a Tile's logins.
     from tvnook.tiles import ID_PATTERN
 
     assert not ID_PATTERN.match("_setup")
@@ -69,7 +56,7 @@ def test_the_setup_profile_can_never_be_a_tile_id():
 def test_a_lingering_browser_is_closed_before_the_setup_page_opens():
     fake = FakeRunner()
     fake.answer(PS, stdout=f"  200 /opt/brave --user-data-dir={DATA}\n")
-    fake.answer(PS, stdout="")  # gone after the polite close
+    fake.answer(PS, stdout="")
 
     make(fake).launch_setup(WIDEVINE_SETTINGS_URL)
 
@@ -82,7 +69,7 @@ def test_extra_flags_are_added_like_for_a_tile_and_a_sandbox_flag_is_refused():
     make(fake, brave_extra_flags=["--enable-features=VaapiVideoDecoder"]).launch_setup(
         WIDEVINE_SETTINGS_URL
     )
-    assert fake.calls[-1] == [*SETUP_LAUNCH, "--enable-features=VaapiVideoDecoder"]  # after --class
+    assert fake.calls[-1] == [*SETUP_LAUNCH, "--enable-features=VaapiVideoDecoder"]
 
     fake = FakeRunner()
     with pytest.raises(BrowserError, match="sandbox"):

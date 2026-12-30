@@ -1,11 +1,3 @@
-"""Tests for the files the `.deb` is made of, read as text (they run on plain Windows).
-
-The real installing is tested in `test_package_install.py` (needs Linux and dpkg). These
-check the promises that can be seen in the files themselves: Brave is a hard dependency,
-the service is a dedicated unit and not getty autologin, nothing downloads anything, and the
-one open TTY question is written once.
-"""
-
 import re
 from pathlib import Path
 
@@ -14,7 +6,6 @@ PACKAGING = REPO / "packaging"
 
 
 def control_fields():
-    """The package's `control` file as a dict, continuation lines joined."""
     fields = {}
     key = None
     for line in (PACKAGING / "control").read_text(encoding="utf-8").splitlines():
@@ -27,7 +18,6 @@ def control_fields():
 
 
 def depends():
-    """The names in `Depends`, alternatives (`a | b`) kept together as one string."""
     entries = [entry.strip() for entry in control_fields()["Depends"].split(",")]
     return [re.sub(r"\s*\(.*?\)", "", entry) for entry in entries if entry]
 
@@ -38,8 +28,6 @@ def test_brave_is_a_hard_dependency_so_apt_and_dpkg_refuse_without_it():
 
 
 def test_the_package_needs_what_the_session_runs():
-    # foot (debug terminal), wpctl (WirePlumber), pw-dump, the GTK4 bindings, the Public Suffix
-    # List package, seatd, sudo, polkit: all named by earlier tickets for this one to install.
     needed = {
         "sway",
         "seatd",
@@ -97,7 +85,6 @@ def package_scripts():
 
 
 def test_nothing_in_the_package_scripts_downloads_anything():
-    # Installing never touches the network: no fetchers, no package managers, no pip.
     forbidden = re.compile(r"\b(curl|wget|apt|apt-get|aptitude|pip|pip3|git|nc)\b")
 
     for name, text in package_scripts().items():

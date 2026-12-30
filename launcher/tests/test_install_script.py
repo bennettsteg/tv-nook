@@ -1,13 +1,3 @@
-"""Tests for `install.sh` (development install and `--release`), run for real with stand-ins.
-
-The script is copied into a scratch "repository" next to a stand-in `packaging/build-deb.sh`
-and run with bash. Every command that would change the machine or use the network (`sudo`,
-`curl`, `apt-get`, `apt-cache`, `dpkg-deb`) is a stand-in first on `PATH` that only writes to a
-log, and `id` says the user is not root so that every privileged command goes through the logged
-`sudo` stand-in. Nothing outside the scratch folder is touched and nothing is downloaded. Needs
-bash, so it is skipped where there is none.
-"""
-
 import re
 import shutil
 import subprocess
@@ -33,8 +23,6 @@ def write_stub(directory, name, body):
 
 
 class Machine:
-    """A scratch repository and a scratch "machine" whose commands are stand-ins."""
-
     def __init__(self, tmp_path, brave_installable):
         self.repo = tmp_path / "repo"
         self.state = tmp_path / "state"
@@ -45,7 +33,6 @@ class Machine:
         self.brave_installable = brave_installable
 
         log = 'echo "$(basename "$0") $*" >>"${STUB_STATE}/log"'
-        # The builder prints the path of the package, like the real one.
         write_stub(
             self.repo / "packaging",
             "build-deb.sh",
@@ -55,17 +42,14 @@ class Machine:
             + '\necho "${out}/tv-nook_fake_all.deb"',
         )
         write_stub(self.bin, "id", "echo 1000")
-        # sudo only logs what it was asked to run (and keeps what `tee` is given); it runs nothing.
         write_stub(
             self.bin,
             "sudo",
             log + '\n[ "${1}" = tee ] && cat >"${STUB_STATE}/tee-stdin"; exit 0',
         )
-        # curl (the release download) writes an empty file to the path after -fsSLo.
         write_stub(self.bin, "curl", log + '\n: >"$2"')
         write_stub(self.bin, "apt-get", log)
         write_stub(self.bin, "dpkg-deb", log)
-        # Brave is "installable" from the start, or once `apt-get update` was asked for.
         write_stub(
             self.bin,
             "apt-cache",
@@ -75,7 +59,6 @@ class Machine:
         )
 
     def run(self, answer="", args=(), piped=False):
-        """Run the script. `piped=True` feeds the script itself on stdin, like `curl | bash`."""
         if piped:
             command = [BASH, "-s", "--", *args]
             stdin = (self.repo / "install.sh").read_bytes()
@@ -136,7 +119,6 @@ def test_agreeing_adds_the_repository_and_then_installs_the_built_package(no_bra
         "https://brave-browser-apt-release.s3.brave.com/ stable main"
     )
     assert sudo[2] == "sudo apt-get update"
-    # The package that was built is the one installed, after the repository is usable.
     assert sudo[3].startswith("sudo apt-get install ")
     assert sudo[3].endswith("/dist/tv-nook_fake_all.deb")
 
@@ -164,7 +146,7 @@ def test_the_package_is_built_as_a_dev_version_so_apt_always_takes_the_new_files
 
 
 def test_no_answer_at_all_counts_as_no(no_brave):
-    result = no_brave.run(answer="")  # input closed, nobody to ask
+    result = no_brave.run(answer="")
 
     assert result.returncode != 0
     assert no_brave.commands("sudo") == []
@@ -193,9 +175,6 @@ def test_it_stops_when_brave_is_still_missing_after_adding_the_repository(tmp_pa
 
     assert result.returncode != 0
     assert not [line for line in machine.commands("sudo") if "install" in line]
-
-
-# --- --release: install the latest released package, no checkout needed ------------------
 
 
 def test_release_downloads_the_latest_package_and_installs_it_without_building(tmp_path):
@@ -242,9 +221,6 @@ def test_a_download_that_is_not_a_package_is_refused(tmp_path):
     assert machine.commands("sudo") == []
 
 
-# --- --yes and the piped form -----------------------------------------------------------
-
-
 def test_yes_adds_braves_repository_without_asking_but_still_says_what_it_does(no_brave):
     result = no_brave.run(answer="", args=("--yes",))
 
@@ -255,7 +231,6 @@ def test_yes_adds_braves_repository_without_asking_but_still_says_what_it_does(n
 
 
 def test_run_from_a_pipe_never_takes_its_answer_from_the_script_itself(no_brave):
-    # `curl ... | bash`: stdin is the script. With no terminal to ask, the answer is "no".
     result = no_brave.run(args=("--release",), piped=True)
 
     assert "unbound variable" not in result.stderr

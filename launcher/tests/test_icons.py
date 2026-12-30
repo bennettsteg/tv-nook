@@ -1,11 +1,3 @@
-"""Tests for Tile icons: which icon is picked, what is stored, and what the limits are.
-
-Seam: IconStore's public interface (refresh, path_for, remove). A canned FakeFetch stands
-in for the network: it holds the pages and images of an imaginary website, and records
-every request so tests can assert on what was (and was not) fetched. Nothing here
-touches the network. The real fetch function is tested in test_icons_http.py.
-"""
-
 import struct
 import zlib
 
@@ -15,7 +7,6 @@ from tvnook.icons import Fetched, FetchError, IconStore
 
 
 def png(width=16, height=None):
-    """The bytes of a real, valid PNG image of the given size (all one colour)."""
     height = height or width
 
     def chunk(kind, data):
@@ -33,15 +24,12 @@ def png(width=16, height=None):
 
 
 def ico(size=16):
-    """The bytes of a minimal ICO file holding one PNG image."""
     image = png(size)
     entry = struct.pack("<BBBBHHII", size, size, 0, 0, 1, 32, len(image), 22)
     return struct.pack("<HHH", 0, 1, 1) + entry + image
 
 
 class FakeFetch:
-    """The website: `site` maps a URL to a Fetched, or to a FetchError to raise."""
-
     def __init__(self):
         self.site = {}
         self.calls = []
@@ -75,9 +63,6 @@ def icons_dir(tmp_path):
 
 def make(icons_dir, fetch):
     return IconStore(icons_dir, fetch=fetch, clock=lambda: 0.0)
-
-
-# --- picking the icon ------------------------------------------------------------
 
 
 def test_the_largest_apple_touch_or_icon_image_is_picked(icons_dir):
@@ -143,9 +128,6 @@ def test_the_page_a_redirect_ended_on_is_the_base_for_relative_hrefs(icons_dir):
     assert stored.read_bytes() == png(96)
 
 
-# --- same host only --------------------------------------------------------------
-
-
 def test_an_icon_on_another_host_is_never_fetched(icons_dir):
     fetch = FakeFetch()
     fetch.page(
@@ -188,9 +170,6 @@ def test_a_local_service_icon_on_another_port_is_not_fetched(icons_dir):
     assert "http://192.168.1.20:9999/other.png" not in fetch.urls
 
 
-# --- falling back ----------------------------------------------------------------
-
-
 def test_with_no_icon_in_the_page_favicon_ico_is_used(icons_dir):
     fetch = FakeFetch()
     fetch.page("https://movies.example.com/app/", "<html><head></head></html>")
@@ -219,7 +198,7 @@ def test_when_every_declared_icon_fails_favicon_ico_is_used(icons_dir):
 
 
 def test_with_nothing_at_all_no_icon_is_stored_and_the_letter_square_is_the_look(icons_dir):
-    fetch = FakeFetch()  # every URL is a 404
+    fetch = FakeFetch()
     store = make(icons_dir, fetch)
 
     assert store.refresh(tile()) is None
@@ -266,7 +245,6 @@ def test_svg_icons_are_skipped_because_the_launcher_may_not_draw_them(icons_dir)
 def test_only_png_and_ico_of_a_sane_size_are_accepted(icons_dir):
     fetch = FakeFetch()
     fetch.page("https://movies.example.com/", '<link rel="icon" sizes="9x9" href="/huge.png">')
-    # A tiny file that claims to be 100000 x 100000 pixels (a decompression bomb).
     bomb = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 10**5, 10**5)
     fetch.image("https://movies.example.com/huge.png", bomb + b"\x08\x02\x00\x00\x00" + bytes(8))
     fetch.image("https://movies.example.com/favicon.ico", b"GIF89a....", "image/gif")
@@ -283,9 +261,6 @@ def test_a_page_that_is_not_html_is_not_searched_for_icons(icons_dir):
 
     assert make(icons_dir, fetch).refresh(tile()) is None
     assert "https://movies.example.com/i.png" not in fetch.urls
-
-
-# --- limits ----------------------------------------------------------------------
 
 
 def test_every_request_has_a_timeout_and_a_size_cap(icons_dir):
@@ -336,13 +311,12 @@ def test_the_whole_search_stops_when_its_time_budget_is_used_up(icons_dir):
     now = [0.0]
 
     def clock():
-        now[0] += 4  # every look at the clock costs 4 seconds; the budget is 10
+        now[0] += 4
         return now[0]
 
     store = IconStore(icons_dir, fetch=fetch, clock=clock)
 
     assert store.refresh(tile()) is None
-    # The page and the first icon fit in the budget; /b.png and favicon.ico never got a turn.
     assert fetch.urls == ["https://movies.example.com/", "https://movies.example.com/a.png"]
 
 
@@ -353,10 +327,7 @@ def test_at_most_a_few_declared_icons_are_downloaded(icons_dir):
 
     make(icons_dir, fetch).refresh(tile())
 
-    assert len(fetch.calls) <= 1 + 5 + 1  # the page, five icons, favicon.ico
-
-
-# --- one icon per Tile id --------------------------------------------------------
+    assert len(fetch.calls) <= 1 + 5 + 1
 
 
 def test_refreshing_replaces_the_icon_instead_of_adding_another(icons_dir):
@@ -395,7 +366,7 @@ def test_an_old_icon_is_dropped_when_the_site_no_longer_gives_one(icons_dir):
     store = make(icons_dir, fetch)
     store.refresh(tile())
 
-    other = tile(url="https://other.example.org/")  # the Tile now points to a site with no icon
+    other = tile(url="https://other.example.org/")
     assert store.refresh(other) is None
     assert store.path_for(other) is None
 
@@ -418,7 +389,7 @@ def test_a_tile_id_can_never_name_a_file_outside_the_icons_folder(icons_dir):
     sneaky = tile("../../etc/passwd")
 
     assert store.path_for(sneaky) is None
-    store.remove("../x")  # does nothing, does not raise
+    store.remove("../x")
 
 
 def test_a_full_disk_does_not_raise(icons_dir, monkeypatch):

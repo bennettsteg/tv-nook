@@ -1,7 +1,4 @@
 #!/bin/bash
-# check-shell.sh: runs ShellCheck on every shell script in the repository (`--list` only prints them).
-# A script is any git-known file (tracked, or new and not ignored) whose first line is a bash or sh
-# shebang, so scripts without a .sh name are found and new ones need no list. CI runs the same command.
 
 set -euo pipefail
 
@@ -21,7 +18,6 @@ esac
 files=()
 while IFS= read -r file; do
     [ -f "${file}" ] || continue
-    # Only a shebang at the very start: markdown that shows one in a code block is not a script.
     [ "$(head -c 2 -- "${file}")" = "#!" ] || continue
     first=""
     IFS= read -r first <"${file}" || true

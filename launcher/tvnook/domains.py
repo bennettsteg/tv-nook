@@ -1,13 +1,3 @@
-"""Turns a URL into its Allowlist entry: what the browser may visit for that Tile.
-
-A public hostname becomes its Registrable domain (www.bbc.co.uk -> bbc.co.uk, but foo.github.io
-stays itself). An IPv4 address or local name (single label, `.lan`, `.local`) becomes the exact
-"host:port", with port 80 or 443 when the URL has none. Bare IPv6, `file:`, credentials, non-http(s)
-schemes and bare public suffixes such as `co.uk` raise DomainError. The Public Suffix List comes
-from `tldextract` (packaged for Debian, works offline) with downloads and the disk cache switched
-off; pure logic, so it runs on Windows too.
-"""
-
 import ipaddress
 import re
 from functools import cache
@@ -15,14 +5,13 @@ from urllib.parse import urlsplit
 
 import tldextract
 
-DEFAULT_PORTS = {"http": 80, "https": 443}  # used when the URL names no port
-LOCAL_SUFFIXES = (".lan", ".local")  # names that stay exact "host:port" entries
-# One DNS label: letters, digits and hyphens, not starting or ending with a hyphen.
+DEFAULT_PORTS = {"http": 80, "https": 443}
+LOCAL_SUFFIXES = (".lan", ".local")
 LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 class DomainError(ValueError):
-    """A URL or domain that cannot be allowed. The message is meant for the viewer."""
+    pass
 
 
 @cache
@@ -34,7 +23,6 @@ def _psl():
 
 
 def allowlist_entry(url):
-    """Return the Allowlist entry for a full URL such as "https://www.bbc.co.uk/x"."""
     url = url.strip()
     if not url:
         raise DomainError("The URL is empty.")
@@ -42,18 +30,18 @@ def allowlist_entry(url):
         raise DomainError("The URL must not contain spaces.")
     try:
         parts = urlsplit(url)
-        port = parts.port  # raises ValueError for a bad port
+        port = parts.port
     except ValueError:
         raise DomainError(f"'{url}' is not a valid URL.") from None
 
     scheme = parts.scheme.lower()
-    if scheme == "file":  # local files are never allowed
+    if scheme == "file":
         raise DomainError("file: URLs are not allowed. Use an http:// or https:// address.")
     if scheme not in DEFAULT_PORTS:
         raise DomainError("The URL must start with http:// or https://.")
-    if "@" in parts.netloc:  # user:password@host
+    if "@" in parts.netloc:
         raise DomainError("URLs with a user name or password are not allowed.")
-    if parts.netloc.startswith("["):  # a bare IPv6 address
+    if parts.netloc.startswith("["):
         raise DomainError(
             "IPv6 addresses are not supported. Use a hostname or an IPv4 address instead."
         )
@@ -64,25 +52,24 @@ def allowlist_entry(url):
 
 
 def allowlist_entry_for_extra(text):
-    """Allowlist entry for an Extra allowed domain: "login.example.com" or a full URL."""
     text = text.strip()
-    if "://" not in text:  # a bare domain: treat it as https
+    if "://" not in text:
         text = "https://" + text
     return allowlist_entry(text)
 
 
 def _entry_for_host(host, port):
-    host = host.lower().rstrip(".")  # "Example.COM." -> "example.com"
+    host = host.lower().rstrip(".")
     try:
-        host = host.encode("idna").decode("ascii")  # "münchen.de" -> "xn--mnchen-3ya.de"
+        host = host.encode("idna").decode("ascii")
     except UnicodeError:
         raise DomainError(f"'{host}' is not a valid host name.") from None
 
-    if _is_ipv4(host):  # IP addresses are exact host:port entries
+    if _is_ipv4(host):
         return f"{host}:{port}"
     if not all(LABEL.match(label) for label in host.split(".")) or len(host) > 253:
         raise DomainError(f"'{host}' is not a valid host name.")
-    if "." not in host or host.endswith(LOCAL_SUFFIXES):  # "nas", "tv.lan": exact host:port
+    if "." not in host or host.endswith(LOCAL_SUFFIXES):
         return f"{host}:{port}"
 
     registrable = _registrable_domain(_psl()(host))

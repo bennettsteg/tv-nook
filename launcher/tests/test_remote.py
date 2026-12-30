@@ -1,9 +1,3 @@
-"""Tests for the remote setup: find the remote among Sway's inputs by the ids in the config.
-
-Seam: the subprocess boundary. A FakeRunner returns a canned `swaymsg -t get_inputs` answer
-and the tests assert on the exact argument lists. The config file is a real one in tmp_path.
-"""
-
 import json
 
 from tvnook.fake_runner import FakeRunner

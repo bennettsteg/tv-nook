@@ -1,9 +1,3 @@
-"""Tests for the Launcher's side of the update (`tvnook/update.py`).
-
-Seam: `Update.run()` with a FakeRunner standing in for `sudo`, so the exact command and the way the
-helper's one-line answer and failures are turned into an Outcome or a message are pinned.
-"""
-
 import pytest
 
 from tvnook.fake_runner import FakeRunner

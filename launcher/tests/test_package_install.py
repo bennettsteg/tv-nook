@@ -1,12 +1,3 @@
-"""The package installed for real: `packaging/test-package.sh` run from pytest.
-
-That script is the "install script run twice" seam of the spec. It builds the `.deb`, then
-installs, upgrades, removes and purges it with the real `dpkg` into a scratch folder, with
-stand-ins for every command that would change the machine (see the script's header). It needs
-bash and dpkg (Linux, WSL or an Ubuntu container), so on plain Windows this test is skipped.
-Each check prints `ok` or `FAIL`; a failure shows the whole output below.
-"""
-
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,7 +5,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).parent.parent.parent / "packaging" / "test-package.sh"
-SKIPPED = 77  # the script's own "this machine cannot run me" exit code
+SKIPPED = 77
 
 
 @pytest.mark.skipif(

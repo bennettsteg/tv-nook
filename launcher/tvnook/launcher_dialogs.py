@@ -1,17 +1,10 @@
-"""The Launcher's Add/Edit/Remove dialogs, drawn with GTK 4.
-
-Thin: it draws what tile_editor.py says and forwards clicks and field texts to the LauncherModel.
-They are widgets over the Launcher window, not extra windows, because a second toplevel would look
-like a second App to Sway's one-App rule. Checked by hand.
-"""
-
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402  (must come after require_version)
+from gi.repository import Gtk
 
-from tvnook.gtk_util import mark, on_click  # noqa: E402
-from tvnook.tile_editor import TileForm  # noqa: E402
+from tvnook.gtk_util import mark, on_click
+from tvnook.tile_editor import TileForm
 
 CSS = """
 .dialog { background: #1f2933; border: 4px solid #ffffff; border-radius: 24px; padding: 28px; }
@@ -26,12 +19,10 @@ CSS = """
 
 
 class DialogView:
-    """The widget for one open dialog. `widget` goes into the overlay."""
-
     def __init__(self, model, on_change):
         self.dialog = model.dialog
         self._model = model
-        self._on_change = on_change  # called after anything that may have changed the model
+        self._on_change = on_change
         self.error = Gtk.Label(wrap=True, xalign=0)
         self.error.add_css_class("dialog-error")
         self.widget = Gtk.Box(
@@ -43,8 +34,8 @@ class DialogView:
         title = Gtk.Label(label=self.dialog.title, xalign=0)
         title.add_css_class("dialog-title")
         self.widget.append(title)
-        self._options = []  # the option labels of a choice dialog
-        self._entries = []  # the text fields of the form
+        self._options = []
+        self._entries = []
         if isinstance(self.dialog, TileForm):
             self._build_form()
         else:
@@ -81,12 +72,10 @@ class DialogView:
         self.widget.append(buttons)
 
     def focus(self):
-        """Put the cursor in the first text field (forms only)."""
         if self._entries:
             self._entries[0].grab_focus()
 
     def refresh(self):
-        """Show the dialog's selected option and error."""
         for index, option in enumerate(self._options):
             mark(option, index == self.dialog.selected)
         self.error.set_label(self.dialog.error)
@@ -102,7 +91,6 @@ class DialogView:
         self._on_change()
 
     def _on_entry_activate(self, _entry, index):
-        """Enter moves to the next field, and saves from the last one."""
         if index + 1 < len(self._entries):
             self._entries[index + 1].grab_focus()
         else:

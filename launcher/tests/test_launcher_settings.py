@@ -1,11 +1,3 @@
-"""Tests for how the Launcher reaches Settings: the Settings button in the top bar.
-
-Seam: the LauncherModel's public interface, with a SettingsModel on a FakeRunner (a
-real Browser and a real Sound on the same fake). Key names go in; what comes out is
-whether the Settings button is highlighted, whether Settings is open, which Tile is
-selected, and the argument lists issued. No GTK is involved.
-"""
-
 import pytest
 
 from pipewire_dump import HDMI, PW_DUMP, dump, sink
@@ -76,7 +68,7 @@ def test_any_tile_of_the_first_row_reaches_the_button_with_up(column):
 
 def test_up_from_a_lower_row_still_moves_up_a_row_first():
     model, _ = make()
-    press(model, "Down", "Down")  # row 2
+    press(model, "Down", "Down")
 
     press(model, "Up")
     assert (model.selected, model.settings_focused) == (3, False)
@@ -118,13 +110,13 @@ def test_keys_go_to_settings_while_it_is_open_not_to_the_grid():
     model, fake = make()
     press(model, "Up", "Return")
 
-    press(model, "Return")  # the menu's Sound entry, not a Tile launch
-    press(model, "Down", "Return")  # Mute
+    press(model, "Return")
+    press(model, "Down", "Return")
 
     assert model.settings.title == "Sound"
     assert ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"] in fake.calls
     assert not any("--app=" in " ".join(call) for call in fake.calls)
-    assert model.selected == 0  # the grid did not move
+    assert model.selected == 0
 
 
 def test_escape_closes_settings_and_leaves_the_button_highlighted():
@@ -219,7 +211,7 @@ def test_typing_is_left_to_the_wifi_password_field_only_while_it_is_open():
     model = LauncherModel([tile("t0")], browser, settings=settings)
     assert model.typing is False
 
-    press(model, "Up", "Return", "Down", "Return", "Return")  # Settings > Wi-Fi > Neighbour
+    press(model, "Up", "Return", "Down", "Return", "Return")
     assert settings.typing is True
     assert model.typing is True
 
@@ -228,14 +220,14 @@ def test_typing_is_left_to_the_wifi_password_field_only_while_it_is_open():
 
 
 def test_with_tile_editing_on_up_from_the_first_row_still_reaches_the_button(tmp_path):
-    model, _ = make(count=0)  # no Tiles: only the "+ Add Tile" cell
+    model, _ = make(count=0)
     model.editor = TileEditor(TilesStore(tmp_path / "tiles.json"))
     model.selected = 0
 
     press(model, "Up")
     assert model.settings_focused
 
-    press(model, "Return")  # opens Settings, not the Add Tile form
+    press(model, "Return")
     assert model.settings.is_open
     assert model.dialog is None
 

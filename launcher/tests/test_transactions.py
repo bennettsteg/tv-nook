@@ -1,10 +1,3 @@
-"""Tests for Tile transactions: add, edit and remove save only if the Policy was applied.
-
-The seam: TilesStore.add/edit/remove with the real root helper as the Policy step,
-against a temporary directory. The one fake is a Policy step that fails, to prove the
-previous Tiles file is restored and the Tile is not saved.
-"""
-
 import json
 from pathlib import Path
 
@@ -35,7 +28,6 @@ def data_dir(tmp_path):
 
 @pytest.fixture
 def store(paths, data_dir):
-    """A store whose Policy step is the real helper, and whose Tiles start as the Presets."""
     store = TilesStore(
         paths.tiles,
         apply_policy=lambda: rebuild_policy(paths),
@@ -47,7 +39,6 @@ def store(paths, data_dir):
 
 @pytest.fixture
 def failing(paths, data_dir):
-    """The same Tiles file, but the Policy step always fails (the only fake)."""
 
     def fail():
         raise PolicyError("sudo: a password is required")
@@ -64,9 +55,6 @@ def make_profile(data_dir, tile_id):
     profile.mkdir(parents=True)
     (profile / "Cookies").write_text("logins", encoding="utf-8")
     return profile
-
-
-# --- add / edit / remove apply the Policy ------------------------------------
 
 
 def test_add_saves_the_tile_and_applies_its_policy(store, paths):
@@ -91,9 +79,6 @@ def test_remove_drops_the_tile_from_the_policy(store, paths):
     assert "twitch" not in [t["id"] for t in store.load()]
 
 
-# --- a failing Policy step saves nothing -------------------------------------
-
-
 def test_failed_add_leaves_the_previous_tiles_file_unchanged(store, failing, paths):
     before = paths.tiles.read_bytes()
 
@@ -110,7 +95,7 @@ def test_failed_add_with_no_tiles_file_yet_leaves_no_tiles_file(paths, failing):
         failing.add("BBC", "https://www.bbc.co.uk")
 
     assert not paths.tiles.exists()
-    assert [t["id"] for t in failing.load()][0] == "youtube"  # still the Presets
+    assert [t["id"] for t in failing.load()][0] == "youtube"
 
 
 def test_failed_edit_leaves_the_previous_tiles_file_unchanged(store, failing, paths):
@@ -134,16 +119,12 @@ def test_failed_remove_leaves_the_tile_and_its_profile(store, failing, paths, da
 
 
 def test_a_tile_the_policy_rejects_is_not_saved(store, paths):
-    # A Tiles file that the helper itself finds invalid makes the Policy step fail.
     paths.tiles.write_text("{ not json", encoding="utf-8")
 
     with pytest.raises(TilesError):
         store.add("BBC", "https://www.bbc.co.uk")
 
     assert paths.tiles.read_text(encoding="utf-8") == "{ not json"
-
-
-# --- ids and Profiles ----------------------------------------------------------
 
 
 def test_rename_keeps_the_tile_id_and_its_profile(store, data_dir):
@@ -189,9 +170,6 @@ def test_delete_profile_without_a_data_directory_is_refused_before_anything_chan
         store.remove("twitch", delete_profile=True)
 
     assert paths.tiles.read_bytes() == before
-
-
-# --- how the Launcher runs the helper ------------------------------------------
 
 
 def test_the_policy_step_runs_exactly_the_helper_through_sudo_with_no_shell():

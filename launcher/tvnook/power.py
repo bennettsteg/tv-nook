@@ -1,9 +1,3 @@
-"""Reboot and power off for the Settings Power page, through `systemctl`.
-
-The `tv` user is not root: a narrow polkit rule (data/polkit/50-tv-nook.rules) lets it do exactly
-these two things. The "Are you sure?" step belongs to the Settings page, not to this class.
-"""
-
 from tvnook import runner
 from tvnook.runner import ActionError, run_checked
 
@@ -12,7 +6,7 @@ POWEROFF = ["systemctl", "poweroff"]
 
 
 class PowerError(ActionError):
-    """The machine could not be rebooted or powered off. The message is for the viewer."""
+    pass
 
 
 class Power:

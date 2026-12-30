@@ -1,11 +1,3 @@
-"""Tests for managing Tiles on the Launcher grid.
-
-Seam: LauncherModel with a TileEditor, through the same key names and clicks GTK reports.
-Out come the selection, the cells (Tiles plus the "+ Add Tile" cell), the open dialog, the
-Tiles file on disk, and the launch commands the Browser issues on a FakeRunner. The Policy
-step is the real root helper against a temporary directory. No GTK is involved.
-"""
-
 from pathlib import Path
 
 import pytest
@@ -37,7 +29,6 @@ def fake():
 
 @pytest.fixture
 def make(paths, fake):
-    """make(columns=3) -> a model over the four Presets with editing switched on."""
 
     def build(columns=3):
         store = TilesStore(paths.tiles, apply_policy=lambda: rebuild_policy(paths))
@@ -63,9 +54,6 @@ def select_add_cell(model):
     assert model.selected == model.add_index
 
 
-# --- the "+ Add Tile" cell ---------------------------------------------------------------
-
-
 def test_the_add_tile_cell_comes_after_the_last_tile(make):
     model = make()
     assert model.add_index == 4
@@ -80,7 +68,7 @@ def test_without_an_editor_there_is_no_add_tile_cell(make):
 
 
 def test_the_selection_can_reach_the_add_cell_and_stops_there(make):
-    model = make(columns=3)  # rows: 0 1 2 / 3 add
+    model = make(columns=3)
     select_add_cell(model)
     press(model, "Right")
     assert model.selected == 4
@@ -138,9 +126,6 @@ def test_a_rejected_save_keeps_the_dialog_and_the_grid(make):
     assert model.revision == revision
 
 
-# --- Menu key, F2 and right-click -------------------------------------------------------
-
-
 @pytest.mark.parametrize("key", ["Menu", "F2"])
 def test_menu_and_f2_open_the_edit_remove_menu_for_the_selected_tile(make, key):
     model = make()
@@ -180,21 +165,15 @@ def test_menu_without_an_editor_does_nothing(make):
     assert model.dialog is None
 
 
-# --- editing ------------------------------------------------------------------------------
-
-
 def test_editing_through_the_menu_renames_and_keeps_the_tile_selected(make):
     model = make()
-    press(model, "Right", "F2", "Return")  # Netflix -> Edit
+    press(model, "Right", "F2", "Return")
     form = model.dialog
     assert (form.title, form.name) == ("Edit Tile", "Netflix")
     model.submit_form("Movies", form.url, form.allow)
     assert model.tiles[1]["name"] == "Movies"
     assert model.tiles[1]["id"] == "netflix"
     assert model.selected == 1
-
-
-# --- removing -----------------------------------------------------------------------------
 
 
 def test_removing_the_last_tile_moves_the_selection_to_what_is_left(make):
@@ -219,9 +198,6 @@ def test_cancelling_the_removal_changes_nothing(make):
     assert len(model.tiles) == 4
 
 
-# --- Escape and focus while a dialog is open -------------------------------------------------
-
-
 def test_escape_closes_the_menu_and_then_does_nothing_on_the_grid(make, fake):
     model = make()
     press(model, "F2", "Escape")
@@ -240,7 +216,7 @@ def test_escape_closes_the_form(make):
 def test_the_grid_is_inert_while_a_dialog_is_open(make, fake):
     model = make()
     press(model, "F2")
-    press(model, "Right")  # moves inside the menu, not on the grid
+    press(model, "Right")
     model.click(2)
     model.hover(3)
     model.context(3)
@@ -254,7 +230,7 @@ def test_typing_is_left_to_the_form_only_while_the_form_is_open(make):
     assert model.typing is False
     press(model, "F2")
     assert model.typing is False
-    press(model, "Return")  # Edit
+    press(model, "Return")
     assert model.typing is True
     press(model, "Escape")
     assert model.typing is False

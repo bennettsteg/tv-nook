@@ -1,8 +1,3 @@
-"""Tests for the Close command: closes the focused window gracefully, never the Launcher.
-
-Seam: the subprocess boundary (FakeRunner with a canned Sway tree, exact arguments).
-"""
-
 from sway_tree import GET_TREE, LAUNCHER, NETFLIX, POPUP, tree, win
 from tvnook.close import close_focused, main
 from tvnook.fake_runner import FakeRunner

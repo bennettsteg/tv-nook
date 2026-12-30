@@ -1,9 +1,3 @@
-"""Tests for the Home command: close every non-Launcher window, wait, then force-kill Brave.
-
-Seam: the subprocess boundary. A FakeRunner returns canned Sway trees and `ps` listings;
-tests assert on the exact argument lists, in order. Sleep is replaced: nothing waits.
-"""
-
 import pytest
 
 from sway_tree import GET_TREE, LAUNCHER, NETFLIX, POPUP, tree, win
@@ -58,13 +52,13 @@ def test_with_only_the_launcher_home_does_nothing_at_all(fake, sleeper):
     outcome = run_home(fake, sleeper)
 
     assert outcome == "already home"
-    assert fake.calls == [GET_TREE]  # looked, touched nothing, did not even check ps
+    assert fake.calls == [GET_TREE]
     assert sleeper.naps == []
 
 
 def test_pressing_home_twice_is_harmless(fake, sleeper):
-    fake.answer(GET_TREE, stdout=WITH_APP)  # first press
-    fake.answer(GET_TREE, stdout=ONLY_LAUNCHER)  # the App is gone from then on
+    fake.answer(GET_TREE, stdout=WITH_APP)
+    fake.answer(GET_TREE, stdout=ONLY_LAUNCHER)
     fake.answer(PS, stdout=NOTHING)
 
     assert run_home(fake, sleeper) == "closed"
@@ -76,7 +70,7 @@ def test_pressing_home_twice_is_harmless(fake, sleeper):
 
 def test_the_app_is_closed_gracefully_through_sway_and_nothing_is_force_killed(fake, sleeper):
     fake.answer(GET_TREE, stdout=WITH_APP)
-    fake.answer(GET_TREE, stdout=ONLY_LAUNCHER)  # gone after the first wait
+    fake.answer(GET_TREE, stdout=ONLY_LAUNCHER)
     fake.answer(PS, stdout=NOTHING)
 
     outcome = run_home(fake, sleeper)
@@ -100,7 +94,7 @@ def test_every_extra_window_is_closed_and_the_launcher_never_is(fake, sleeper):
 def test_a_window_that_will_not_close_gets_the_browser_force_killed_after_the_timeout(
     fake, sleeper
 ):
-    fake.answer(GET_TREE, stdout=WITH_APP)  # the App never goes away
+    fake.answer(GET_TREE, stdout=WITH_APP)
     fake.answer(PS, stdout=RUNNING)
 
     outcome = run_home(fake, sleeper)
@@ -109,21 +103,21 @@ def test_a_window_that_will_not_close_gets_the_browser_force_killed_after_the_ti
     assert fake.calls == [
         GET_TREE,
         kill(11),
-        GET_TREE,  # polled twice (1.0s timeout / 0.5s interval)
         GET_TREE,
-        PS,  # then the Browser's own close: look,
-        ["kill", "-TERM", "200"],  # ask politely,
-        PS,  # wait,
+        GET_TREE,
         PS,
-        ["kill", "-KILL", "200"],  # then force
+        ["kill", "-TERM", "200"],
+        PS,
+        PS,
+        ["kill", "-KILL", "200"],
     ]
 
 
 def test_a_browser_that_lingers_after_its_window_closed_is_still_cleaned_up(fake, sleeper):
     fake.answer(GET_TREE, stdout=WITH_APP)
     fake.answer(GET_TREE, stdout=ONLY_LAUNCHER)
-    fake.answer(PS, stdout=RUNNING)  # a helper process outlived the window
-    fake.answer(PS, stdout=NOTHING)  # but exits when asked
+    fake.answer(PS, stdout=RUNNING)
+    fake.answer(PS, stdout=NOTHING)
 
     outcome = run_home(fake, sleeper)
 

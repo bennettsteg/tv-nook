@@ -1,12 +1,3 @@
-"""The hardware setup files, read as text (they run on plain Windows).
-
-The behaviour of the setup command itself is in `test_setup_hardware.py`. These check the
-promises that can be seen in the files: the package ships the command but never runs it, the
-command downloads nothing, the open sound question is written once, the root README shows the
-install, and the full-machine setup holds no container code. The container
-side (Proxmox examples, the container command) is in `test_container_files.py`.
-"""
-
 import re
 from pathlib import Path
 
@@ -19,7 +10,6 @@ def text(path):
 
 
 def code(path):
-    """The file without its comment lines."""
     return re.sub(r"^\s*#.*$", "", text(path), flags=re.M)
 
 
@@ -32,7 +22,6 @@ def all_text_files():
 
 
 def todo_places(name):
-    """Every file that holds `TODO(name)` (except the test files, which only mention it)."""
     found = []
     for path in all_text_files():
         if path.parent == Path(__file__).parent:
@@ -49,7 +38,6 @@ def test_the_package_ships_the_hardware_command():
 
 
 def test_no_package_script_ever_runs_the_hardware_setup():
-    # The point of keeping it separate: an upgrade must never touch the audio hardware.
     for name in ("postinst", "prerm", "postrm", "tv-nook-install", "tv-nook.service"):
         assert "setup-hardware" not in code(REPO / "packaging" / name), name
 
@@ -62,7 +50,6 @@ def test_the_command_does_not_hardcode_group_ids_or_download_anything():
 
 
 def test_the_full_machine_setup_holds_no_container_or_proxmox_code():
-    # The container side lives in container/ (see tv-nook-setup-container): none of it is here.
     body = code(SCRIPT)
 
     for word in ("fstab", "proxmox", "/run/udev", "lxc", "systemd-detect-virt", "mount"):
@@ -83,13 +70,10 @@ def test_the_root_readme_shows_the_one_line_install_and_the_hardware_steps():
 
 def test_the_hardware_command_is_in_the_readme_and_explains_itself():
     assert "tv-nook-setup-hardware" in text(REPO / "README.md")
-    # What used to be a folder README is now the command's own header comment.
     assert "--undo" in text(SCRIPT).split("set -")[0]
 
 
 def test_the_root_readme_is_the_only_readme():
-    # One README at the root; what each folder or file does is in its own header comment.
-    # (Hidden folders such as .pytest_cache and .ruff_cache hold tool-made files, not ours.)
     found = []
     for path in all_text_files():
         parts = path.relative_to(REPO).parts

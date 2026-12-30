@@ -1,17 +1,9 @@
-"""The Presets: Tiles shipped with TV Nook, copied to the user's Tiles on first run.
-
-Each is a plain dict with the same fields as a Tile. After the copy the user owns them, and this
-file is not read again once a Tiles file exists.
-"""
-
-# TODO(preset allow lists): "allow" (Extra allowed domains) only holds the sign-in domains we are
-# fairly sure about. Verify each by signing in on the real machine and add what else it needs.
+# TODO(preset allow lists): verify each "allow" list by signing in on the real machine.
 PRESETS = [
     {
         "id": "youtube",
         "name": "YouTube",
         "url": "https://www.youtube.com",
-        # Sign-in goes through accounts.google.com.
         "allow": ["google.com"],
     },
     {
@@ -30,7 +22,6 @@ PRESETS = [
         "id": "prime-video",
         "name": "Prime Video",
         "url": "https://www.primevideo.com",
-        # Sign-in goes through amazon.com.
         "allow": ["amazon.com"],
     },
 ]

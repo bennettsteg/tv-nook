@@ -1,13 +1,6 @@
-"""Tests that icons follow the Tiles: add and edit fetch the icon, remove deletes it.
-
-Seam: TilesStore (the real add, edit, remove, first_run) with a real IconStore whose network is
-the canned FakeFetch from test_icons.py. What is read back is the icon folder and the exact
-requests made. The Policy step is a plain function, as in test_transactions.py.
-"""
-
 import pytest
 
-from test_icons import FakeFetch, png  # noqa: I001 - the tests folder is on sys.path
+from test_icons import FakeFetch, png  # noqa: I001
 from tvnook.icons import IconStore
 from tvnook.launcher_model import load_tiles
 from tvnook.tiles import TilesError, TilesStore
@@ -118,7 +111,7 @@ def test_a_rename_keeps_the_icon_and_fetches_nothing(world):
 
 def test_editing_a_tile_that_has_no_icon_yet_tries_again(world):
     store, icons, fetch, _tmp = world
-    tile = store.add("Movies", "https://later.example.com/")  # no icon found at first
+    tile = store.add("Movies", "https://later.example.com/")
     assert icons.path_for(tile) is None
     fetch.page("https://later.example.com/", '<link rel="icon" sizes="64x64" href="/i.png">')
     fetch.image("https://later.example.com/i.png", png(64))
@@ -147,12 +140,12 @@ def test_the_presets_copied_on_first_run_get_their_icons_like_any_other_tile(wor
         fetch.page(f"https://{host}", '<link rel="icon" sizes="64x64" href="/i.png">')
         fetch.image(f"https://{host}/i.png", png(64))
     tiles = load_tiles(store)
-    assert fetch.calls == []  # first run itself fetches nothing
+    assert fetch.calls == []
     assert icon_files(tmp_path) == []
 
     found = icons.fill_missing(tiles)
 
-    assert found == 2  # twitch and prime-video have no canned site: they stay letter squares
+    assert found == 2
     assert icon_files(tmp_path) == ["netflix.png", "youtube.png"]
 
 

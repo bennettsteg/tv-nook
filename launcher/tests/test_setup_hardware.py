@@ -1,12 +1,3 @@
-"""The hardware setup command, run for real in a scratch folder.
-
-`packaging/tv-nook-setup-hardware` is a bash script (the HDMI sound output, the same on a mini PC,
-a virtual machine and a container), so the seam is its command line: run it with a scratch folder
-as DPKG_ROOT and stand-in commands first on PATH (see `setup_machine.py`). The tests then look
-at the files it left and the commands it issued. Needs bash (Linux, WSL, Git Bash); skipped where
-there is none. The container-only command is tested in `test_setup_container.py`.
-"""
-
 import shutil
 
 import pytest
@@ -42,7 +33,7 @@ def test_it_unmutes_the_hdmi_controls_sets_the_level_and_stores_it(machine):
     assert "amixer -c 0 -q sset IEC958,1 unmute" in amixer
     assert "amixer -c 0 -q sset Master,0 100% unmute" in amixer
     assert "amixer -c 0 -q sset PCM,0 100% unmute" in amixer
-    assert not any("Speaker" in call for call in amixer)  # other controls are not touched
+    assert not any("Speaker" in call for call in amixer)
     assert "alsactl store 0" in machine.calls()
 
 
@@ -137,7 +128,7 @@ def test_running_it_twice_changes_no_file(machine):
 
 def test_undo_takes_back_the_sound_output_and_the_alsa_state(machine):
     machine.run()
-    machine.write("var/lib/alsa/asound.state", "changed by the setup\n")  # what alsactl stored
+    machine.write("var/lib/alsa/asound.state", "changed by the setup\n")
 
     result = machine.run("--undo")
 
@@ -171,7 +162,7 @@ def test_apply_after_undo_works_again(machine):
         ["--card", "zero"],
         ["--device", "3; reboot"],
         ["--volume", "101"],
-        ["--proxmox"],  # that is the container command now
+        ["--proxmox"],
         ["--surprise"],
     ],
 )

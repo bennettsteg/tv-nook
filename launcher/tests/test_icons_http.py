@@ -1,11 +1,3 @@
-"""Tests for the real fetch function behind the icons: timeout, size cap, same host only.
-
-Seam: http_fetch(url, host=..., timeout=..., max_bytes=...). The "website" is a tiny HTTP server
-started on 127.0.0.1 inside the test (a loopback address: nothing leaves the machine, no real
-network is used). Its host is "127.0.0.1:<port>"; the same machine is also reachable as
-"localhost", which makes a handy *different host* for the redirect tests.
-"""
-
 import socket
 import threading
 import time
@@ -17,7 +9,7 @@ from tvnook.icons import FetchError, host_key, http_fetch
 
 
 class Site(BaseHTTPRequestHandler):
-    def do_GET(self):  # noqa: N802 - the name http.server looks for
+    def do_GET(self):
         self.server.requests.append(self.path)
         if self.path == "/page":
             self._send(200, b"<html>hello</html>", "text/html")
@@ -42,7 +34,7 @@ class Site(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(body)
-        except OSError:  # the client gave up (timeout test)
+        except OSError:
             pass
 
     def _redirect(self, location):
@@ -52,7 +44,7 @@ class Site(BaseHTTPRequestHandler):
         self.end_headers()
 
     def log_message(self, *_args):
-        pass  # keep the test output clean
+        pass
 
 
 @pytest.fixture
@@ -118,7 +110,7 @@ def test_a_redirect_inside_the_same_host_is_followed(site):
 def test_a_redirect_to_another_host_is_refused_and_never_requested(site):
     with pytest.raises(FetchError):
         get(site, "/redirect-away")
-    assert site.requests == ["/redirect-away"]  # /page on "localhost" was not fetched
+    assert site.requests == ["/redirect-away"]
 
 
 def test_a_redirect_to_a_file_url_is_refused(site):
@@ -142,7 +134,7 @@ def test_other_schemes_are_refused(site):
 def test_an_unreachable_server_is_a_fetch_error():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        dead = f"http://127.0.0.1:{sock.getsockname()[1]}/page"  # port is free again below
+        dead = f"http://127.0.0.1:{sock.getsockname()[1]}/page"
     with pytest.raises(FetchError):
         http_fetch(dead, host=host_key(dead), timeout=1, max_bytes=100)
 

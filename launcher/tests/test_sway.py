@@ -1,9 +1,3 @@
-"""Tests for the Sway module: list windows, close a window, enforce the one-App rule, watch.
-
-Seam: the subprocess boundary. A FakeRunner returns a canned Sway window tree and the
-tests assert on the exact argument lists issued. Nothing starts a real program.
-"""
-
 import json
 
 import pytest
@@ -22,9 +16,6 @@ def fake():
 def sway_with(fake, *windows, **kwargs):
     fake.answer(GET_TREE, stdout=tree(*windows, **kwargs))
     return Sway(run=fake.run)
-
-
-# --- listing windows ------------------------------------------------------
 
 
 def test_windows_come_from_one_get_tree_call_and_skip_workspaces_and_outputs(fake):
@@ -62,9 +53,6 @@ def test_a_failing_swaymsg_or_unreadable_tree_is_an_error_not_an_empty_list(fake
         Sway(run=broken.run).windows()
 
 
-# --- closing a window -----------------------------------------------------
-
-
 def test_close_asks_the_window_to_close_by_its_container_id(fake):
     sway = sway_with(fake, win(11, NETFLIX))
     (window,) = sway.windows()
@@ -94,8 +82,6 @@ def test_a_failed_close_is_an_error(fake):
     with pytest.raises(SwayError, match="close"):
         sway.close(window)
 
-
-# --- the one-App rule -----------------------------------------------------
 
 TILES = [
     {"id": "netflix", "name": "Netflix", "url": "https://www.netflix.com/", "allow": []},
@@ -159,8 +145,6 @@ def test_a_local_service_tile_matches_on_its_host_without_the_port(fake):
 
 
 def test_the_browser_setup_window_counts_as_the_app_and_is_left_alone(fake):
-    # Settings > Browser setup opens brave://settings/extensions (widevine.py). Brave names that
-    # window by --class; without it Brave says "brave-browser" and the window was closed at once.
     sway = sway_with(fake, win(10, LAUNCHER), win(11, SETUP_APP_ID))
 
     closed = sway.enforce_one_app(TILES)
@@ -170,7 +154,6 @@ def test_the_browser_setup_window_counts_as_the_app_and_is_left_alone(fake):
 
 
 def test_a_plain_brave_window_is_still_a_stray_and_is_closed(fake):
-    # "brave-browser" is what a normal browser window (a popup, a tab) is called, not the setup one.
     sway = sway_with(fake, win(10, LAUNCHER), win(11, "brave-browser"))
 
     sway.enforce_one_app(TILES)
@@ -217,7 +200,7 @@ def test_watching_checks_the_windows_at_start_and_again_after_every_event(fake):
     fake.answer(GET_TREE, stdout=tree(win(10, LAUNCHER), win(11, NETFLIX)))
     fake.answer(GET_TREE, stdout=tree(win(10, LAUNCHER), win(11, NETFLIX), win(12, POPUP)))
     fake.answer(SUBSCRIBE, stdout='{"change": "new"}\n')
-    rounds = iter([False, True])  # stop after the second check
+    rounds = iter([False, True])
 
     Sway(run=fake.run).watch(lambda: TILES, stop=lambda: next(rounds))
 
@@ -229,9 +212,6 @@ def test_the_launcher_alone_means_nothing_to_do(fake):
 
     assert sway.enforce_one_app(TILES) == []
     assert fake.calls == [GET_TREE]
-
-
-# --- the debug terminal ---------------------------------------------------
 
 
 def test_the_debug_terminal_is_left_alone_so_the_owner_can_fix_the_machine(fake):
@@ -249,9 +229,6 @@ def test_the_debug_terminal_does_not_count_as_the_one_app(fake):
     sway.enforce_one_app(TILES)
 
     assert fake.calls == [GET_TREE]
-
-
-# --- running the watcher in the session -----------------------------------
 
 
 def write_tiles(tmp_path, tiles):
@@ -276,7 +253,7 @@ def test_with_no_tiles_file_yet_the_presets_decide_which_apps_are_allowed(fake, 
     code = main([], run=fake.run, tiles_file=tmp_path / "missing.json", stop=lambda: True)
 
     assert code == 0
-    assert fake.calls == [GET_TREE]  # YouTube is a Preset, so its App stays
+    assert fake.calls == [GET_TREE]
 
 
 def test_an_unreadable_tiles_file_stops_the_watcher_instead_of_closing_every_app(
@@ -289,7 +266,7 @@ def test_an_unreadable_tiles_file_stops_the_watcher_instead_of_closing_every_app
     code = main([], run=fake.run, tiles_file=tiles_file, stop=lambda: True)
 
     assert code == 1
-    assert fake.calls == []  # nothing was closed
+    assert fake.calls == []
     assert "tv-nook" in capsys.readouterr().err
 
 

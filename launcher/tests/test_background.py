@@ -1,11 +1,3 @@
-"""Tests for slow jobs kept off the GTK thread: saving a Tile and connecting to Wi-Fi.
-
-Seam: a Background with a pretend main loop (`deliver=queue.put`: what GTK would run on its
-own thread is taken off the queue and run by the test). The models are the real
-LauncherModel and SettingsModel over a real TilesStore and a Wifi on a FakeRunner. No GTK is
-involved; that the window shows the busy state is checked by hand on the real machine.
-"""
-
 import queue
 import threading
 
@@ -26,8 +18,6 @@ CONNECT = ["nmcli", "--wait", "45", "device", "wifi", "connect", "Cafe"]
 
 
 class MainLoop:
-    """A pretend GTK main loop: a job hands its result over with `deliver`; the test runs it."""
-
     def __init__(self):
         self._queue = queue.Queue()
         self.deliver = self._queue.put
@@ -64,7 +54,7 @@ def test_with_a_main_loop_the_job_runs_on_another_thread_and_the_result_comes_ba
     background.start(job, seen.append)
 
     assert background.busy is True
-    assert seen == []  # only the loop hands the result over
+    assert seen == []
     loop.run_next()
     assert ran_on[0] is not threading.current_thread()
     assert seen == ["saved"]
@@ -96,12 +86,9 @@ def test_the_view_is_told_when_a_job_ends_even_if_the_job_crashed(loop, capsys):
     loop.run_next()
 
     assert told == [True]
-    assert seen == []  # nothing to hand over, and no longer busy
+    assert seen == []
     assert background.busy is False
     assert "boom" in capsys.readouterr().err
-
-
-# --- saving a Tile -------------------------------------------------------------------------
 
 
 def make_launcher(tmp_path, loop):
@@ -124,15 +111,15 @@ def names(model):
 
 def test_saving_a_tile_ignores_input_until_it_is_done_then_shows_the_new_tile(tmp_path, loop):
     model = make_launcher(tmp_path, loop)
-    model.click(model.add_index)  # the Add Tile dialog
+    model.click(model.add_index)
     names_before = names(model)
 
     model.submit_form("Jellyfin", "http://192.168.1.20:8096", "")
 
-    assert model.busy is True  # not saved yet: the worker is still on it
+    assert model.busy is True
     assert model.message == "Saving the Tile..."
     selected = model.selected
-    model.press("Escape")  # ignored: the form cannot be cancelled half way
+    model.press("Escape")
     model.press("Down")
     model.click(0)
     model.hover(1)
@@ -173,9 +160,6 @@ def test_a_rejected_form_comes_back_with_its_error_and_the_window_free_again(tmp
     assert model.message == ""
 
 
-# --- connecting to Wi-Fi -------------------------------------------------------------------
-
-
 def make_settings(loop, *, connect_error=None):
     fake = FakeRunner()
     fake.answer(LIST, stdout=" :Cafe:--:40\n")
@@ -184,14 +168,14 @@ def make_settings(loop, *, connect_error=None):
     model = SettingsModel(wifi=Wifi(run=fake.run), background=Background(loop.deliver))
     model.open()
     model.press("Down")
-    model.press("Return")  # the Wi-Fi page
+    model.press("Return")
     return model, fake
 
 
 def test_connecting_ignores_input_until_it_is_done_then_shows_the_result(loop):
     model, fake = make_settings(loop)
 
-    model.press("Return")  # Cafe is an open network: connect at once
+    model.press("Return")
 
     assert model.busy is True
     assert model.message == "Connecting to Cafe..."
