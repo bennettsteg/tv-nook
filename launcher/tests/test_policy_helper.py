@@ -88,7 +88,8 @@ def test_policy_has_the_fixed_privacy_and_popup_settings(paths):
     assert policy["MetricsReportingEnabled"] is False
 
 
-# data: is for stream players, which load a data: iframe to detect sandboxing and complain if it is blocked.
+# data: is for stream players, which load a data: iframe to detect sandboxing
+# and complain if it is blocked.
 @pytest.mark.parametrize("entry", ["brave://settings", "brave://components", "data:"])
 def test_policy_allows_the_static_entries_of_the_base(paths, entry):
     assert main([], paths=paths) == 0
